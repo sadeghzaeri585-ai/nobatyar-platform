@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>ناظر نوبت‌یار — بررسی نظرات</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap">
+<link rel="stylesheet" href="/assets/shared.css">
+<style>.flag{display:inline-block;padding:0 10px;border-radius:99px;background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn);font-size:.76rem;font-weight:700}
+.reps{margin:10px 0 0;padding:0;list-style:none;font-size:.86rem}.reps li{padding:6px 10px;border-radius:10px;background:var(--soft);margin-top:4px}.reps small{color:var(--mute)}
+.mod{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.mod input{flex:1 1 220px;min-height:40px}
+.tx-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.tx-row input:not([type=checkbox]),.tx-row select{min-height:38px;flex:1 1 140px;width:auto}.tx-row input.num{flex:0 0 76px}
+.tx-row .chk{margin:0;display:inline-flex;gap:6px;align-items:center;font-size:.86rem}.tx-row .chk input{width:20px;min-height:20px}
+.tx-row .slug{font:600 .78rem/1.4 ui-monospace,monospace;color:var(--mute);direction:ltr}.tx-row .out{font-size:.8rem;color:var(--mute)}
+.tx-off{opacity:.55}.tx details{margin:6px 0 0}.tx summary{cursor:pointer;font-weight:700;padding:6px 0}.tx .sub-box{padding-inline-start:14px;border-inline-start:2px solid var(--line)}
+.tx .add{background:var(--soft);border-radius:12px;padding:4px 10px;margin-top:6px}
+#v-img .msg:empty{display:none}
+.iq{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}.iq .card{margin:0;padding:0;overflow:hidden}
+.iq img{display:block;width:100%;height:auto;aspect-ratio:var(--r);object-fit:cover;background:var(--soft)}.iq .bd{padding:12px 14px}
+.iq .bd b{display:block}.iq .bd small{color:var(--mute);display:block}.iq .mod input{flex:1 1 100%}</style></head><body>
+<div class="w wide">
+<header class="top"><span class="logo">نوبت‌یار<i></i> <small style="font-weight:600;color:var(--mute);font-size:.8rem">ناظر</small></span><span class="row" id="who" hidden><span id="an"></span><button class="btn g sm" id="out" type="button">خروج</button></span></header>
+
+<section id="login" class="card" style="max-width:420px;margin:40px auto"><h1>ورود ناظر</h1><p class="sub">فقط برای کارکنان نوبت‌یار. حساب کسب‌وکار اینجا کار نمی‌کند.</p>
+<form id="lf" novalidate><label for="lp">شمارهٔ موبایل</label><input id="lp" class="ltr" inputmode="tel" autocomplete="username">
+<label for="lw">رمز عبور</label><input id="lw" type="password" class="ltr" autocomplete="current-password">
+<p class="msg err" id="lm" role="alert"></p><button class="btn" style="width:100%">ورود</button></form></section>
+
+<main id="app" hidden>
+ <div class="chips" role="tablist" id="tabs" style="margin-bottom:14px"></div>
+ <section id="v-rev">
+ <div class="row" style="margin-bottom:12px"><h1 style="margin:0">صف بررسی نظرات</h1><button class="btn g sm" id="reload" type="button">به‌روزرسانی</button></div>
+ <p class="sub">نظرهایی که فیلتر خودکار نگه داشته یا گزارش شده‌اند. هر اقدام با یادداشت شما در گزارش رویدادها ثبت می‌شود.</p>
+ <p class="msg" id="m" role="alert"></p><div id="list"></div><button class="btn g sm" id="more" type="button" hidden>موارد بیشتر</button>
+ </section>
+ <section id="v-img" hidden>
+ <div class="row" style="margin-bottom:12px"><h1 style="margin:0">صف بررسی عکس‌ها</h1><button class="btn g sm" id="ireload" type="button">به‌روزرسانی</button></div>
+ <p class="sub">عکس کاور، گالری و همکار تا تأیید شما در صفحهٔ عمومی دیده نمی‌شود. رد کنید اگر: عکس «قبل و بعد» درمانی، چهرهٔ مشتری، کار دیگران، متن تبلیغاتی یا شمارهٔ تماس روی عکس، یا محتوای نامناسب دارد. دلیل رد برای مالک نمایش داده می‌شود.</p>
+ <div class="chips" id="ifilter" role="group" aria-label="وضعیت عکس" style="margin-bottom:12px"></div>
+ <p class="msg" id="im" role="alert"></p><div class="iq" id="ilist"></div>
+ </section>
+ <section id="v-tax" class="tx" hidden>
+ <div class="row" style="margin-bottom:12px"><h1 style="margin:0">دسته‌ها و خدمات مرجع</h1><button class="btn g sm" id="txreload" type="button">به‌روزرسانی</button></div>
+ <p class="sub">این دسته‌ها در صفحهٔ اول، جست‌وجو و پنل کسب‌وکارها دیده می‌شوند. چیزی پاک نمی‌شود: به‌جای حذف، «فعال» را خاموش کنید. شناسهٔ لاتین (slug) بعد از ساخت عوض نمی‌شود. هم‌معنی‌ها را با ویرگول جدا کنید.</p>
+ <p class="msg" id="txm" role="alert"></p><div id="txlist"></div>
+ </section>
+</main>
+</div>
+<script type="module">
+import {$,h,api,fa,errText,stars,jdate} from '/assets/shared.js';
+import {privateImageUrl} from '/assets/photo.js';
+let token=null,cursor='0';try{token=sessionStorage.getItem('ny-admin')}catch{}
+const FLAG={link:'لینک',phone:'شمارهٔ تماس',word:'واژهٔ ممنوع',burst_owner:'موج ۵ستاره از رزروهای مالک',burst_low:'موج امتیاز پایین'};
+const REASON={spam:'تبلیغ',offensive:'توهین‌آمیز',fake:'جعلی',personal_info:'اطلاعات شخصی',conflict:'تعارض منافع',other:'سایر'};
+const STATUS={pending:'نگه‌داشته‌شده',published:'منتشرشده',hidden:'پنهان'};
+const call=(p,o={})=>api(p,{...o,token}).catch(e=>{if(e.status===401)logout(true);throw e});
+function logout(expired){token=null;try{sessionStorage.removeItem('ny-admin')}catch{}$('#app').hidden=$('#who').hidden=true;$('#login').hidden=false;if(expired)$('#lm').textContent='نشست تمام شد؛ دوباره وارد شوید.'}
+async function boot(){let a;try{a=await call('/api/platform/me')}catch{return logout()}
+ $('#login').hidden=true;$('#app').hidden=$('#who').hidden=false;$('#an').textContent=a.name;
+ $('#tabs').replaceChildren(...TABS.map(([k,t])=>h('button',{class:'chip',role:'tab','data-k':k,'aria-pressed':'false',onclick:()=>show(k)},t)));show('v-rev')}
+const TABS=[['v-rev','صف نظرات'],['v-img','صف عکس‌ها'],['v-tax','دسته‌ها']];
+function show(id){for(const [k] of TABS)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',String(c.dataset.k===id)));({'v-rev':()=>load(true),'v-img':imgq,'v-tax':tax})[id]()}
+$('#lf').onsubmit=async e=>{e.preventDefault();$('#lm').textContent='';try{const r=await api('/api/platform/login',{method:'POST',body:{phone:$('#lp').value,password:$('#lw').value}});token=r.token;try{sessionStorage.setItem('ny-admin',token)}catch{}$('#lw').value='';boot()}catch(x){$('#lm').textContent=errText(x)}};
+$('#out').onclick=async()=>{try{await api('/api/platform/logout',{method:'POST',token})}catch{}logout()};
+async function load(reset){if(reset){cursor='0';$('#list').replaceChildren();$('#m').textContent=''}
+ let r;try{r=await call('/api/platform/queue?cursor='+cursor)}catch(e){$('#m').className='msg err';$('#m').textContent=errText(e);return}
+ cursor=r.nextCursor;$('#more').hidden=!r.nextCursor;
+ if(reset&&!r.items.length)$('#list').append(h('div',{class:'card'},h('p',{class:'empty'},'صف خالی است 👌')));
+ $('#list').append(...r.items.map(item))}
+$('#reload').onclick=()=>load(true);$('#more').onclick=()=>load(false);
+function item(it){
+ const card=h('article',{class:'card rv',style:'border-top:1px solid var(--line)'});
+ const note=h('input',{maxlength:'500',placeholder:'یادداشت تصمیم (برای گزارش رویدادها)','aria-label':'یادداشت تصمیم'}),m=h('span',{class:'sub',style:'margin:0;font-size:.84rem'});
+ const act=(a,label,cls='g')=>h('button',{class:'btn sm '+cls,type:'button',onclick:async e=>{
+  if(a==='remove'&&e.currentTarget.dataset.sure!=='1'){e.currentTarget.dataset.sure='1';e.currentTarget.textContent='حذف دائمی؟ دوباره بزنید';return}
+  try{const r=await call(`/api/platform/reviews/${it.id}/moderate`,{method:'POST',body:{action:a,note:note.value}});card.replaceChildren(h('p',{class:'msg ok',style:'margin:0'},`انجام شد: ${it.business} · وضعیت جدید «${STATUS[r.status]||'حذف‌شده'}»`))}
+  catch(x){m.textContent=errText(x)}}},label);
+ const acts=[];
+ if(it.status!=='published')acts.push(act('publish','انتشار',''));
+ if(it.status!=='hidden')acts.push(act('hide','پنهان کردن'));
+ if(it.reports.length&&it.status==='published')acts.push(act('dismiss','رد گزارش‌ها (منتشر بماند)'));
+ acts.push(act('remove','حذف','bad'));
+ card.append(...[
+  h('div',{class:'rv-h'},h('span',{class:'who'},h('b',{},it.business+' · '+it.displayName),h('small',{},[it.service,jdate(it.createdMs),STATUS[it.status],it.ownerBooked&&'رزرو ثبت‌شده توسط مالک'].filter(Boolean).join(' · '))),stars(it.rating),
+   h('a',{class:'link',href:'/book/'+encodeURIComponent(it.slug)+'#reviews',target:'_blank',rel:'noopener'},'صفحهٔ کسب‌وکار ↗')),
+  it.flags.length?h('div',{class:'rv-tools'},...it.flags.map(f=>h('span',{class:'flag'},FLAG[f]||f))):null,
+  it.body?h('p',{class:'tx'},it.body):h('p',{class:'tx',style:'color:var(--mute)'},'(بدون متن)'),
+  it.reply?h('div',{class:'rv-reply'},h('b',{},'پاسخ مالک'),it.reply.body):null,
+  it.reports.length?h('ul',{class:'reps','aria-label':'گزارش‌ها'},...it.reports.map(r=>h('li',{},h('b',{},REASON[r.reason]||r.reason),' · ',r.kind==='owner'?'مالک':'بازدیدکننده',' · ',h('small',{},jdate(r.createdMs)),r.note?h('div',{},r.note):null))):null,
+  h('div',{class:'mod'},note,...acts),m].filter(Boolean));
+ return card}
+// ---- Photo moderation (phase 6): previews come through the authenticated file route, so pending photos stay private ----
+const KIND={cover:['کاور',16/9],gallery:['گالری',4/3],staff:['همکار',1]};
+const IQS=[['pending','در انتظار'],['approved','تأییدشده'],['rejected','ردشده']];
+let iqs='pending',iqurls=[];
+async function imgq(){
+ iqurls.forEach(u=>URL.revokeObjectURL(u));iqurls=[];$('#im').textContent='';
+ $('#ifilter').replaceChildren(...IQS.map(([k,t])=>h('button',{class:'chip',type:'button','aria-pressed':String(k===iqs),onclick:()=>{iqs=k;imgq()}},t)));
+ let r;try{r=await call('/api/platform/images?status='+iqs)}catch(e){$('#im').className='msg err';$('#im').textContent=errText(e);return}
+ $('#ilist').replaceChildren(...(r.images.length?r.images.map(imgCard):[h('div',{class:'card',style:'padding:18px'},h('p',{class:'empty'},iqs==='pending'?'عکسی در انتظار بررسی نیست 👌':'موردی نیست.'))]))}
+function imgCard(it){
+ const [kn,ratio]=KIND[it.kind]||[it.kind,1],w=it.variants.includes(800)?800:it.variants[0];
+ const img=h('img',{alt:it.alt,width:String(w),height:String(Math.round(w/ratio)),style:'--r:'+ratio});
+ privateImageUrl(`/api/platform/images/${it.id}/file?w=${w}`,token).then(u=>{iqurls.push(u);img.src=u}).catch(()=>{img.alt='پیش‌نمایش بارگذاری نشد'});
+ const card=h('article',{class:'card'}),reason=h('input',{maxlength:'200',placeholder:'دلیل رد (به مالک نشان داده می‌شود)','aria-label':'دلیل رد'}),m=h('span',{class:'sub',style:'margin:0;font-size:.84rem'});
+ const act=(a,label,cls)=>h('button',{class:'btn sm '+cls,type:'button',onclick:async e=>{m.textContent='';
+  if(a==='reject'&&!reason.value.trim()){reason.focus();m.textContent='برای رد، دلیل را بنویسید.';return}
+  e.currentTarget.disabled=true;
+  try{const r=await call(`/api/platform/images/${it.id}`,{method:'POST',body:{action:a,reason:reason.value}});
+   card.querySelector('.bd').replaceChildren(h('p',{class:'msg ok',style:'margin:0'},`${it.business} · ${kn}: ${r.status==='approved'?'تأیید و منتشر شد':'رد شد'}`))}
+  catch(x){m.textContent=errText(x);e.currentTarget.disabled=false}}},label);
+ card.append(img,h('div',{class:'bd'},h('b',{},it.business+' · '+kn+(it.staff?' · '+it.staff:'')),h('small',{},'توضیح: '+it.alt),
+  h('small',{},jdate(it.createdMs)+' · '+fa(it.width)+'×'+fa(it.height)),it.rejectReason?h('small',{style:'color:var(--bad)'},'دلیل رد: '+it.rejectReason):null,
+  h('a',{class:'link',href:'/book/'+encodeURIComponent(it.slug),target:'_blank',rel:'noopener'},'صفحهٔ کسب‌وکار ↗'),
+  h('div',{class:'mod'},...(it.status!=='approved'?[act('approve','تأیید و انتشار','')]:[]),...(it.status!=='rejected'?[reason,act('reject','رد','bad')]:[]),m)));
+ return card}
+$('#ireload').onclick=()=>imgq();
+// ---- Taxonomy management (categories → subcategories → catalog services) ----
+const ICONFA={scissors:'قیچی',stethoscope:'گوشی پزشکی',tooth:'دندان',lotus:'گل نیلوفر',physio:'حرکت',dumbbell:'دمبل',paw:'پنجه',briefcase:'کیف',dots:'سه نقطه'};
+const inp=(v,label,a={})=>h('input',{value:v??'','aria-label':label,placeholder:label,...a});
+const chk=(v,label)=>{const i=h('input',{type:'checkbox',checked:!!v});return [h('label',{class:'chk'},i,label),i]};
+const syn=s=>String(s).split(/[،,]/).map(x=>x.trim()).filter(Boolean);
+const txErr=x=>x.code==='slug_taken'?'این شناسه قبلاً استفاده شده.':x.code==='bad_catalog'?'مقدار نادرست: '+x.message:errText(x);
+// One editable line: fields + a save button that posts what save() returns, then reloads the tree on success.
+function line(cls,fields,save,label='ذخیره'){
+ const out=h('span',{class:'out','aria-live':'polite'});
+ const b=h('button',{class:'btn sm',type:'button',onclick:async()=>{b.disabled=true;out.textContent='';
+  try{const [path,body]=save();await call(path,{method:'POST',body});out.textContent='ذخیره شد ✅';setTimeout(tax,600)}catch(x){out.textContent=txErr(x)}finally{b.disabled=false}}},label);
+ return h('div',{class:'tx-row '+cls},...fields,b,out)}
+function catLine(c,main){
+ const fa_=inp(c.nameFa,'نام فارسی'),en=inp(c.nameEn,'نام انگلیسی',{class:'ltr'}),so=inp(c.sortOrder,'ترتیب',{type:'number',class:'num ltr'});
+ const [rl,rg]=chk(c.regulated,'نیاز به مجوز'),[al,ac]=chk(c.active,'فعال');
+ const ic=main?h('select',{'aria-label':'آیکون'},...TX.icons.map(k=>h('option',{value:k,selected:k===c.icon},ICONFA[k]||k))):null;
+ return line(c.active?'':'tx-off',[h('span',{class:'slug'},c.slug),fa_,en,...(ic?[ic]:[]),so,rl,al,h('span',{class:'out'},fa(c.businesses)+' مجموعه')],
+  ()=>['/api/platform/catalog/categories/'+c.slug,{nameFa:fa_.value,nameEn:en.value,sortOrder:+so.value,regulated:rg.checked,active:ac.checked,...(ic?{icon:ic.value}:{})}])}
+function svcLine(s,subs){
+ const fa_=inp(s.nameFa,'نام فارسی'),en=inp(s.nameEn,'نام انگلیسی',{class:'ltr'}),sf=inp(s.synonymsFa.join('، '),'هم‌معنی‌های فارسی'),se=inp(s.synonymsEn.join(', '),'هم‌معنی‌های انگلیسی',{class:'ltr'});
+ const mv=h('select',{'aria-label':'زیردسته'},...subs.map(x=>h('option',{value:x.slug,selected:x.slug===s.category},x.nameFa))),[al,ac]=chk(s.active,'فعال');
+ return line(s.active?'':'tx-off',[h('span',{class:'slug'},s.slug),fa_,en,sf,se,mv,al,h('span',{class:'out'},fa(s.linkedServices)+' خدمت متصل')],
+  ()=>['/api/platform/catalog/services/'+s.slug,{nameFa:fa_.value,nameEn:en.value,synonymsFa:syn(sf.value),synonymsEn:syn(se.value),category:mv.value,active:ac.checked}])}
+function addLine(kind,extra){
+ const sl=inp('','شناسهٔ لاتین (مثلاً hair-color)',{class:'ltr'}),fa_=inp('','نام فارسی'),en=inp('','نام انگلیسی',{class:'ltr'});
+ const sf=kind==='services'?inp('','هم‌معنی‌های فارسی'):null,ic=kind==='main'?h('select',{'aria-label':'آیکون'},...TX.icons.map(k=>h('option',{value:k},ICONFA[k]||k))):null;
+ return line('add',[sl,fa_,en,...(sf?[sf]:[]),...(ic?[ic]:[])],()=>[`/api/platform/catalog/${kind==='services'?'services':'categories'}`,
+  {slug:sl.value,nameFa:fa_.value,nameEn:en.value,...extra,...(sf?{synonymsFa:syn(sf.value)}:{}),...(ic?{icon:ic.value}:{})}],kind==='services'?'افزودن خدمت':kind==='main'?'افزودن دستهٔ اصلی':'افزودن زیردسته')}
+let TX=null;const txOpen=new Set();
+async function tax(){
+ try{TX=await call('/api/platform/catalog')}catch(e){$('#txm').className='msg err';$('#txm').textContent=errText(e);return}
+ const subs=TX.categories.flatMap(m=>m.children);
+ const keep=(key,el)=>{if(txOpen.has(key))el.open=true;el.addEventListener('toggle',()=>el.open?txOpen.add(key):txOpen.delete(key));return el}; // keep open sections open after a save
+ $('#txlist').replaceChildren(...TX.categories.map(m=>h('div',{class:'card'},catLine(m,true),
+  keep(m.slug,h('details',{},h('summary',{},`زیردسته‌ها (${fa(m.children.length)})`),h('div',{class:'sub-box'},
+   ...m.children.map(c=>h('div',{},catLine(c,false),keep(c.slug+'/s',h('details',{},h('summary',{},`خدمات مرجع (${fa(c.services.length)})`),h('div',{class:'sub-box'},...c.services.map(s=>svcLine(s,subs)),addLine('services',{category:c.slug})))))),
+   addLine('sub',{parent:m.slug})))))),
+  h('div',{class:'card'},h('h2',{},'دستهٔ اصلی تازه'),addLine('main',{})))}
+$('#txreload').onclick=()=>tax();
+if(token)boot();
+</script></body></html>

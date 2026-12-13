@@ -1,0 +1,41 @@
+# Production stack: the app is reachable only through Caddy, which gets and renews the HTTPS certificate.
+# Settings come from .env next to this file (DOMAIN is required). See DEPLOY.md.
+services:
+  app:
+    build:
+      context: .
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Every request arrives from Caddy; the real client address is in X-Forwarded-For.
+      TRUST_PROXY: "1"
+      BASE_URL: https://${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - app_data:/data
+    # No "ports": port 3000 is not published, so X-Forwarded-For cannot be forged from outside.
+    expose:
+      - "3000"
+    stop_grace_period: 15s
+
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  app_data:
+  caddy_data:
+  caddy_config:

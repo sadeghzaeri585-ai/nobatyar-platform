@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>پنل نوبت‌یار</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap">
+<link rel="stylesheet" href="/assets/shared.css">
+<style>
+#v-img .msg:empty{display:none}
+.ph-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;align-items:start}
+.ph{margin:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surf)}
+.ph img{display:block;width:100%;height:auto;aspect-ratio:var(--r);object-fit:cover;background:var(--soft)}
+.ph figcaption{padding:8px 12px 10px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;font-size:.84rem}
+.ph figcaption .why{color:var(--bad)}.ph figcaption .alt{color:var(--mute)}
+.ph-up{border:2px dashed var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.ph-up b{font-size:.9rem}.ph-up input{min-height:42px;font-size:.88rem;padding:6px 10px}
+.ph-st{padding:12px 0;border-top:1px solid var(--line)}.ph-st:first-child{border-top:0;padding-top:0}.ph-st h3{margin:0 0 8px;font-size:1rem}
+</style></head><body>
+<div class="w wide">
+<header class="top"><span class="logo">نوبت‌یار<i></i></span><span class="row" id="who" hidden><span id="bn"></span><button class="btn g sm" id="out">خروج</button></span></header>
+
+<section id="login" class="card" style="max-width:420px;margin:40px auto"><h1>ورود به پنل</h1><p class="sub" id="lsub">با شمارهٔ موبایل و رمز خود وارد شوید.</p>
+<form id="lf" novalidate><label for="lp">شمارهٔ موبایل</label><input id="lp" class="ltr" inputmode="tel" autocomplete="username">
+<div id="pwbox"><label for="lw">رمز عبور</label><input id="lw" type="password" class="ltr" autocomplete="current-password"></div>
+<div id="codebox" hidden><label for="lc">کد پیامک‌شده</label><input id="lc" class="ltr otp" inputmode="numeric" autocomplete="one-time-code" maxlength="5" placeholder="•••••" aria-describedby="lnote">
+ <p class="sub" id="lnote" style="margin:6px 0 0;font-size:.84rem" aria-live="polite"></p></div>
+<p class="msg err" id="lm" role="alert"></p><button class="btn" id="lb" style="width:100%">ورود</button>
+<p style="text-align:center;margin:12px 0 0"><button type="button" class="link" id="lmode">ورود با کد پیامکی</button></p></form></section>
+
+<main id="app" hidden>
+<div class="row" style="margin-bottom:12px"><div class="chips" role="tablist" id="tabs"></div></div>
+
+<section id="v-day">
+ <div class="row" style="margin-bottom:12px"><div class="row"><button class="btn g sm" id="prev" aria-label="روز قبل">›</button><h1 id="dh" style="margin:0"></h1><button class="btn g sm" id="next" aria-label="روز بعد">‹</button></div><button class="btn g sm" id="today">امروز</button></div>
+ <div class="stats"><div class="stat"><b id="s-rev">۰</b><span>درآمد روز (تومان)</span></div><div class="stat"><b id="s-n">۰</b><span>نوبت فعال</span></div><div class="stat"><b id="s-c">۰</b><span>لغو</span></div></div>
+ <div class="card"><div class="tw"><table><thead><tr><th>ساعت</th><th>مشتری</th><th>خدمت</th><th>همکار</th><th>وضعیت</th><th></th></tr></thead><tbody id="rows"></tbody></table></div><p class="sub" id="empty" hidden style="margin:12px 0 0">برای این روز نوبتی ثبت نشده.</p></div>
+ <div class="card"><h2>ثبت نوبت تلفنی / حضوری</h2><form id="af" novalidate class="row" style="align-items:flex-end">
+  <div style="flex:1 1 150px"><label for="as">خدمت</label><select id="as"></select></div>
+  <div style="flex:1 1 110px"><label for="at">ساعت</label><input id="at" type="time" class="ltr" required></div>
+  <div style="flex:1 1 150px"><label for="an">نام</label><input id="an"></div>
+  <div style="flex:1 1 150px"><label for="ap">موبایل</label><input id="ap" class="ltr" inputmode="tel"></div>
+  <button class="btn">ثبت</button></form><p class="msg" id="am" role="alert"></p></div>
+</section>
+
+<section id="v-pay" hidden>
+ <div class="card"><div class="row"><h1 style="margin:0">امروز</h1><span class="sub" id="p-note" style="margin:0"></span></div>
+  <div class="pay-kpis">
+   <div><span>بیعانهٔ دریافتی امروز</span><b id="p-today">—</b></div>
+   <div><span>دیروز</span><b id="p-yest" style="color:var(--mute)">—</b></div>
+   <div><span>بیعانهٔ رزرو آنلاین</span><b id="p-pct">—</b><button class="link" id="p-set" type="button">تغییر درصد</button></div>
+  </div></div>
+ <div class="row" style="margin:22px 0 12px"><h2 style="margin:0;font-size:1.3rem">نمای کلی</h2><div class="row" style="gap:10px"><div class="chips" id="p-period" role="group" aria-label="بازهٔ زمانی"></div><span class="sub" style="margin:0;font-size:.84rem">در مقایسه با دورهٔ قبل</span></div></div>
+ <div class="pay-grid">
+  <div class="card"><h2>بیعانه‌ها</h2><p class="sub sm" id="p-range"></p><div class="pay-bar" id="p-bar" role="img"></div><div id="p-legend"></div></div>
+  <div class="card"><div class="row"><h2>درآمد نوبت‌ها</h2><span class="delta" id="p-rev-d"></span></div>
+   <div class="pay-cmp"><div><i class="ln cur"></i>این دوره<b id="p-rev"></b></div><div class="mute"><i class="ln prev"></i>دورهٔ قبل<b id="p-rev-p"></b></div></div><div class="chart" id="p-chart"></div></div>
+  <div class="card"><div class="row"><h2>مشتریان جدید</h2><span class="delta" id="p-new-d"></span></div>
+   <div class="pay-cmp"><div>این دوره<b id="p-new"></b></div><div class="mute">دورهٔ قبل<b id="p-new-p"></b></div></div>
+   <p class="sub sm">کسانی که اولین نوبت معتبرشان در این بازه بوده است.</p><h2 style="margin-top:6px">بیشترین خرید</h2><div id="p-top"></div></div>
+ </div>
+ <div class="pay-grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+  <div class="card"><h2>آخرین بیعانه‌های پرداخت‌شده</h2><div id="p-recent"></div></div>
+  <div class="card"><h2>پرداخت‌های ناموفق و منقضی</h2><div id="p-prob"></div></div>
+ </div>
+</section>
+<section id="v-rev" hidden>
+ <div class="card"><div class="row"><h1 style="margin:0">نظرات مشتریان</h1><a class="link" id="rvview" target="_blank" rel="noopener">مشاهده در صفحهٔ رزرو ↗</a></div>
+  <div class="pay-kpis"><div><span>میانگین امتیاز</span><b id="r-avg">—</b></div><div><span>نظرهای منتشرشده</span><b id="r-n">—</b></div><div><span>پاسخ داده‌شده</span><b id="r-rep">—</b></div></div>
+  <p class="sub sm" id="r-note" style="margin:12px 0 0"></p></div>
+ <div class="card"><div class="chips" id="r-filter" role="group" aria-label="فیلتر نظرها"></div><p class="msg" id="r-m" role="alert"></p><div id="r-list"></div><button class="btn g sm" id="r-more" type="button" hidden>نظرهای بیشتر</button></div>
+</section>
+<section id="v-svc" hidden><div class="card"><h2>خدمات</h2><p class="sub">«خدمت مرجع» به مشتری کمک می‌کند خدمت شما را با هر اسمی که جست‌وجو کند پیدا کند (مثلاً «کاشت دندان» = «ایمپلنت»).</p><div class="tw"><table><thead><tr><th>نام</th><th>مدت (دقیقه)</th><th>قیمت (تومان)</th><th>خدمت مرجع</th><th>فعال</th><th></th></tr></thead><tbody id="svrows"></tbody></table></div><p class="msg" id="sm" role="alert"></p></div></section>
+<section id="v-set" hidden><div class="card"><h2>پروفایل عمومی</h2><p class="sub">این اطلاعات روی صفحهٔ رزرو مشتری نمایش داده می‌شود. ساعت کاری و تیم از بخش «همکاران» خوانده می‌شوند.</p>
+<form id="pf" novalidate><div class="row"><div style="flex:1 1 160px"><label for="pcity">شهر</label><input id="pcity" maxlength="60"></div><div style="flex:1 1 160px"><label for="pphone">تلفن</label><input id="pphone" class="ltr" inputmode="tel" maxlength="20" placeholder="021-88881234"></div></div>
+<label for="paddr">نشانی</label><input id="paddr" maxlength="200">
+<label for="pabout">درباره (حداکثر ۶۰۰ نویسه)</label><textarea id="pabout" maxlength="600" rows="4"></textarea>
+<div class="row" style="align-items:center;margin-top:10px"><button class="btn">ذخیرهٔ پروفایل</button><a class="link" id="pview" target="_blank" rel="noopener">مشاهدهٔ صفحهٔ رزرو ↗</a></div></form><p class="msg" id="pm" role="alert"></p></div>
+<div class="card"><h2>دسته‌بندی مجموعه</h2><p class="sub">مشتری‌ها مجموعهٔ شما را در این دسته‌ها پیدا می‌کنند. یک دستهٔ اصلی انتخاب کنید و اگر کار دیگری هم انجام می‌دهید، چند دستهٔ دیگر.</p>
+<form id="catf" novalidate><label for="cprim">دستهٔ اصلی</label><select id="cprim"></select>
+<label>دسته‌های دیگر (اختیاری) <small class="sub" id="cxn" style="font-weight:400"></small></label><div id="cextra"></div>
+<div class="row" style="align-items:center;margin-top:10px"><button class="btn">ذخیرهٔ دسته‌ها</button></div></form><p class="msg" id="cm" role="alert"></p></div>
+<div class="card"><h2>حضور روی نقشهٔ نوبت‌یار</h2><p class="sub">با ثبت موقعیت و روشن کردن نمایش، مجموعهٔ شما در صفحهٔ اول نوبت‌یار و روی نقشه به مشتری‌های اطراف نشان داده می‌شود.</p>
+<form id="locf" novalidate>
+<label>موقعیت روی نقشه</label><p class="sub" style="margin:0 0 8px;font-size:.86rem">روی نقشه کلیک کنید یا نشانگر را بکشید.</p>
+<div class="locmap"><div id="lmap"></div><p class="mapmsg" id="lmsg">در حال بارگذاری نقشه…</p></div>
+<div class="row" style="align-items:flex-end"><div style="flex:1 1 130px"><label for="llat">عرض جغرافیایی</label><input id="llat" class="ltr" inputmode="decimal" placeholder="35.6997"></div><div style="flex:1 1 130px"><label for="llng">طول جغرافیایی</label><input id="llng" class="ltr" inputmode="decimal" placeholder="51.3380"></div><button class="btn g" type="button" id="lme">موقعیت فعلی من</button></div>
+<label class="chk"><input type="checkbox" id="llist"> نمایش مجموعه در صفحهٔ اول و روی نقشه</label>
+<div class="row" style="align-items:center;margin-top:10px"><button class="btn">ذخیره</button><a class="link" href="/" target="_blank" rel="noopener">مشاهدهٔ صفحهٔ اول ↗</a></div></form><p class="msg" id="locm" role="alert"></p></div>
+<div class="card"><h2>بیعانه</h2><p class="sub">درصدی از قیمت خدمت که مشتری هنگام رزرو آنلاین در درگاه زرین‌پال می‌پردازد. صفر یعنی بدون بیعانه.</p><form id="sf" novalidate class="row" style="align-items:flex-end"><div style="flex:1 1 140px"><label for="dpc">درصد بیعانه</label><input id="dpc" type="number" min="0" max="100" step="5" class="ltr"></div><button class="btn">ذخیره</button></form><p class="msg" id="sm2" role="alert"></p></div></section>
+<section id="v-staff" hidden><div id="stlist"></div><div class="card"><h2 id="sth">همکار جدید</h2><form id="stf" novalidate>
+<label for="stn">نام</label><input id="stn"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sta" checked style="width:22px;min-height:22px"> فعال</label>
+<label>خدماتی که انجام می‌دهد</label><div class="chips" id="stsv"></div>
+<label>ساعت کاری هفته (خالی = تعطیل)</label><div class="tw"><table><tbody id="sthr"></tbody></table></div>
+<p class="msg" id="stm" role="alert"></p><div class="row"><button class="btn">ذخیره</button><button type="button" class="btn g" id="stnew">همکار جدید</button></div></form></div></section>
+<section id="v-img" hidden>
+ <div class="card"><div class="row"><h1 style="margin:0">عکس‌های مجموعه</h1><a class="link" id="iview" target="_blank" rel="noopener">مشاهدهٔ صفحهٔ رزرو ↗</a></div>
+  <p class="sub" style="margin:8px 0 0">عکس‌ها در همین مرورگر بریده و کوچک می‌شوند و بعد از بررسی ناظر نوبت‌یار منتشر می‌شوند. فقط عکس محیط و کار خودتان را بگذارید؛ عکس «قبل و بعد» درمانی، عکس چهرهٔ مشتری بدون رضایت او و عکس کار دیگران پذیرفته نمی‌شود.</p>
+  <p class="msg" id="im" role="alert"></p></div>
+ <div class="card"><h2>عکس کاور</h2><p class="sub sm">افقی (۱۶ به ۹)؛ بالای صفحهٔ رزرو و روی کارت نتیجهٔ جست‌وجو نمایش داده می‌شود.</p><p class="msg" id="im-cover" role="status"></p><div class="ph-grid" id="i-cover"></div></div>
+ <div class="card"><div class="row"><h2 style="margin:0">گالری</h2><small class="sub" id="i-gn" style="margin:0"></small></div><p class="sub sm">عکس‌های ۴ به ۳ از فضا و نمونه‌کار.</p><p class="msg" id="im-gallery" role="status"></p><div class="ph-grid" id="i-gal"></div></div>
+ <div class="card"><h2>عکس همکاران</h2><p class="sub sm">مربع؛ کنار نام همکار در صفحهٔ رزرو.</p><p class="msg" id="im-staff" role="status"></p><div id="i-staff"></div></div>
+</section>
+<section id="v-cust" hidden><div class="card"><h2>مشتریان</h2><div class="tw"><table><thead><tr><th>نام</th><th>موبایل</th><th>تعداد نوبت</th></tr></thead><tbody id="crows"></tbody></table></div></div></section>
+</main>
+</div>
+<script type="module">
+import {$,h,api,fa,toman,jalali,jalaliShort,todayIn,addDays,timeIn,faDigits,errText,stars,avg1,jdate,REPORT_REASONS} from '/assets/shared.js';
+import {loadMap,nodeMarker,locate,DEFAULT_CENTER} from '/assets/map.js';
+import {resizeForUpload,toBase64,privateImageUrl,ACCEPT,PhotoError} from '/assets/photo.js';
+let token=null,me=null,date=null;try{token=sessionStorage.getItem('ny-tok')}catch{}
+const ST={confirmed:'تأییدشده',cancelled:'لغو',completed:'انجام‌شده',no_show:'حضور نیافت'};
+const TAB=[['v-day','نوبت‌ها'],['v-pay','پرداخت‌ها'],['v-rev','نظرات'],['v-svc','خدمات'],['v-set','تنظیمات'],['v-staff','همکاران'],['v-img','عکس‌ها'],['v-cust','مشتریان']];
+const call=(p,o={})=>api(p,{...o,token}).catch(e=>{if(e.status===401){logout(true)}throw e});
+function show(id){for(const [k] of TAB)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===id));({'v-day':day,'v-pay':pay,'v-rev':revs,'v-svc':svcs,'v-set':sets,'v-staff':staffs,'v-img':imgs,'v-cust':custs})[id]()}
+function logout(expired){token=null;try{sessionStorage.removeItem('ny-tok')}catch{}$('#app').hidden=$('#who').hidden=true;$('#login').hidden=false;if(expired)$('#lm').textContent='نشست شما تمام شد؛ دوباره وارد شوید.'}
+async function boot(){try{me=await call('/api/admin/me')}catch{return logout()}
+ $('#login').hidden=true;$('#app').hidden=$('#who').hidden=false;$('#bn').textContent=me.business.name;
+ date=todayIn(me.business.timezone);const tb=$('#tabs');tb.replaceChildren(...TAB.map(([k,t])=>h('button',{class:'chip',role:'tab','data-k':k,'aria-pressed':'false',onclick:()=>show(k)},t)));show('v-day');
+ const sv=await call('/api/admin/services');$('#as').replaceChildren(...sv.filter(s=>s.active).map(s=>h('option',{value:s.id},s.name)))}
+// Two ways in: password, or a one-time SMS code. The code answer never says whether the number has an account.
+let lmode='pw',codeSent=false;
+const signedIn=r=>{token=r.token;try{sessionStorage.setItem('ny-tok',token)}catch{}$('#lw').value=$('#lc').value='';boot()};
+function setMode(m){lmode=m;codeSent=false;$('#lm').textContent='';$('#pwbox').hidden=m!=='pw';$('#codebox').hidden=true;$('#lc').value='';
+ $('#lb').textContent=m==='pw'?'ورود':'ارسال کد';$('#lmode').textContent=m==='pw'?'ورود با کد پیامکی':'ورود با رمز عبور';
+ $('#lsub').textContent=m==='pw'?'با شمارهٔ موبایل و رمز خود وارد شوید.':'کد یک‌بارمصرف به شمارهٔ ثبت‌شده در پنل پیامک می‌شود.'}
+$('#lmode').onclick=()=>setMode(lmode==='pw'?'otp':'pw');
+$('#lp').addEventListener('input',()=>{if(lmode==='otp'&&codeSent)setMode('otp')});
+$('#lf').onsubmit=async e=>{e.preventDefault();$('#lm').textContent='';const b=$('#lb');b.disabled=true;
+ try{
+  if(lmode==='pw')signedIn(await api('/api/auth/login',{method:'POST',body:{phone:$('#lp').value,password:$('#lw').value}}));
+  else if(!codeSent){const r=await api('/api/otp/request',{method:'POST',body:{phone:$('#lp').value,purpose:'panel_login'}});codeSent=true;
+   $('#codebox').hidden=false;$('#lnote').textContent=r.devNotSent?`حالت آزمایشی: برای این شماره پیامک واقعی ارسال نمی‌شود (فهرست مجاز پیامک). اگر حساب داشته باشد، کد ${fa(r.length)} رقمی در لاگ سرور است (${fa(Math.round(r.ttlSec/60))} دقیقه اعتبار).`:`اگر این شماره در نوبت‌یار حساب داشته باشد، کد ${fa(r.length)} رقمی برایش پیامک شد (${fa(Math.round(r.ttlSec/60))} دقیقه اعتبار).`;$('#lb').textContent='ورود';$('#lc').focus()}
+  else signedIn(await api('/api/auth/otp',{method:'POST',body:{phone:$('#lp').value,code:$('#lc').value}}));
+ }catch(x){$('#lm').textContent=x.code==='otp_cooldown'?`کمی صبر کنید؛ ${fa(x.retryAfterSec||60)} ثانیهٔ دیگر دوباره کد بخواهید.`:x.code==='otp_invalid'&&x.triesLeft?`کد اشتباه است (${fa(x.triesLeft)} تلاش دیگر).`:errText(x);
+  if(x.code==='otp_locked'||x.code==='otp_expired')setMode('otp')}
+ finally{b.disabled=false}};
+$('#out').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST',token})}catch{}logout()};
+async function day(){const r=await call('/api/admin/bookings?date='+date);$('#dh').textContent=jalali(date);
+ $('#s-rev').textContent=fa(r.stats.revenue);$('#s-n').textContent=fa(r.stats.total);$('#s-c').textContent=fa(r.stats.cancelled);
+ const tb=$('#rows');tb.replaceChildren();$('#empty').hidden=r.bookings.length>0;
+ for(const b of r.bookings){const acts=h('td',{});
+  if(b.status==='confirmed'){acts.append(h('button',{class:'btn sm',onclick:()=>setSt(b.id,'completed')},'انجام شد'),' ',h('button',{class:'btn g sm',onclick:()=>setSt(b.id,'no_show')},'نیامد'),' ',h('button',{class:'btn g sm',onclick:()=>setSt(b.id,'cancelled')},'لغو'))}
+  tb.append(h('tr',{},h('td',{},faDigits(b.time)),h('td',{},h('b',{},b.customer),h('br'),h('small',{class:'ltr'},faDigits(b.phone))),h('td',{},b.service),h('td',{},b.staff),h('td',{},h('span',{class:'tag '+b.status},ST[b.status]),b.pay_status==='pending'?h('span',{class:'tag'},' منتظر بیعانه'):''),acts))}}
+async function setSt(id,s){try{await call(`/api/admin/bookings/${id}/status`,{method:'POST',body:{status:s}});day()}catch(e){$('#am').className='msg err';$('#am').textContent=errText(e)}}
+$('#prev').onclick=()=>{date=addDays(date,-1);day()};$('#next').onclick=()=>{date=addDays(date,1);day()};$('#today').onclick=()=>{date=todayIn(me.business.timezone);day()};
+$('#af').onsubmit=async e=>{e.preventDefault();const m=$('#am');m.className='msg';m.textContent='';
+ const t=$('#at').value;if(!t){m.className='msg err';m.textContent='ساعت را وارد کنید.';return}
+ const start=await localIso(date,t);
+ try{await call('/api/admin/bookings',{method:'POST',body:{serviceId:+$('#as').value,start,name:$('#an').value,phone:$('#ap').value}});m.className='msg ok';m.textContent='نوبت ثبت شد ✅';$('#an').value=$('#ap').value='';day()}catch(x){m.className='msg err';m.textContent=errText(x)}};
+// Convert business-local date+time to a UTC ISO string without trusting the browser's own timezone.
+async function localIso(d,t){const tz=me.business.timezone,[hh,mm]=t.split(':').map(Number),naive=Date.parse(d+'T00:00:00Z')+(hh*60+mm)*60000;
+ const off=ms=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(ms)).map(x=>[x.type,x.value]));return Math.round((Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second)-Math.floor(ms/1000)*1000)/60000)};
+ let ms=naive-off(naive)*60000;ms=naive-off(ms)*60000;return new Date(ms).toISOString()}
+// Categories + catalog services, loaded once per visit to the settings/services tabs (refreshed after saving categories).
+let CAT=null;const cats=async(fresh)=>CAT=fresh||!CAT?await call('/api/admin/categories'):CAT;
+const subName=slug=>{for(const m of CAT.tree){const c=m.children.find(x=>x.slug===slug);if(c)return c.name}return slug};
+// Catalog-service picker: the business's own categories first; with none chosen yet, every subcategory.
+function catalogSelect(cur){
+ const mine=[CAT.primary,...CAT.extra].filter(Boolean),groups=mine.length?mine:CAT.tree.flatMap(m=>m.children.map(c=>c.slug));
+ const opt=x=>h('option',{value:x.id,selected:x.id===cur},x.name);
+ const og=groups.map(g=>[g,CAT.services.filter(x=>x.category===g)]).filter(([,l])=>l.length).map(([g,l])=>h('optgroup',{label:subName(g)},...l.map(opt)));
+ const other=cur&&!groups.includes(CAT.services.find(x=>x.id===cur)?.category)?CAT.services.filter(x=>x.id===cur):[];
+ return h('select',{'aria-label':'خدمت مرجع',style:'min-width:150px'},h('option',{value:''},'—'),...og,...(other.length?[h('optgroup',{label:'انتخاب فعلی'},...other.map(opt))]:[]))}
+async function svcs(){const [r]=await Promise.all([call('/api/admin/services'),cats().catch(()=>null)]),tb=$('#svrows');tb.replaceChildren();$('#sm').textContent='';
+ for(const s of r){const n=h('input',{value:s.name,'aria-label':'نام'}),d=h('input',{value:s.duration_min,type:'number',min:5,max:600,class:'ltr','aria-label':'مدت'}),p=h('input',{value:s.price,type:'number',min:0,step:1000,class:'ltr','aria-label':'قیمت'}),a=h('input',{type:'checkbox',checked:!!s.active,'aria-label':'فعال',style:'width:22px;min-height:22px'});
+  const c=CAT?catalogSelect(s.catalogServiceId):null;
+  const body=()=>({name:n.value,duration_min:+d.value,price:+p.value,active:a.checked,...(c?{catalogServiceId:c.value?+c.value:null}:{})});
+  tb.append(h('tr',{},h('td',{},n),h('td',{},d),h('td',{},p),h('td',{},c||'—'),h('td',{},a),h('td',{},h('button',{class:'btn sm',onclick:async()=>{try{await call('/api/admin/services/'+s.id,{method:'POST',body:body()});$('#sm').className='msg ok';$('#sm').textContent='ذخیره شد ✅'}catch(e){$('#sm').className='msg err';$('#sm').textContent=e.code==='bad_service'?'مقادیر خدمت درست نیست.':errText(e)}}},'ذخیره'))))}}
+const DAYS=[[6,'شنبه'],[0,'یکشنبه'],[1,'دوشنبه'],[2,'سه‌شنبه'],[3,'چهارشنبه'],[4,'پنجشنبه'],[5,'جمعه']];
+const hm=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),mm=t=>{const[a,b]=t.split(':').map(Number);return a*60+b};
+let editing=0,allSvc=[];
+async function staffs(){const [st,sv]=await Promise.all([call('/api/admin/staff'),call('/api/admin/services')]);allSvc=sv;const box=$('#stlist');box.replaceChildren();
+ for(const s of st)box.append(h('div',{class:'card row'},h('div',{},h('b',{},s.name),' ',h('span',{class:'tag '+(s.active?'confirmed':'cancelled')},s.active?'فعال':'غیرفعال'),h('br'),h('small',{},s.serviceIds.map(i=>sv.find(x=>x.id===i)?.name).filter(Boolean).join('، ')||'بدون خدمت')),h('button',{class:'btn g sm',onclick:()=>edit(s)},'ویرایش')));
+ edit(null)}
+function edit(s){editing=s?.id||0;$('#sth').textContent=s?'ویرایش '+s.name:'همکار جدید';$('#stn').value=s?.name||'';$('#sta').checked=s?s.active:true;$('#stm').textContent='';
+ const sel=new Set(s?.serviceIds||[]);$('#stsv').replaceChildren(...allSvc.map(x=>h('label',{class:'chip',style:'display:inline-flex;gap:8px;align-items:center;margin:0'},h('input',{type:'checkbox',value:x.id,checked:sel.has(x.id),style:'width:20px;min-height:20px'}),x.name)));
+ $('#sthr').replaceChildren(...DAYS.map(([wd,nm])=>{const r=(s?.hours||[]).find(x=>x.weekday===wd);return h('tr',{'data-wd':wd},h('td',{},nm),h('td',{},h('input',{type:'time',class:'ltr','aria-label':nm+' از',value:r?hm(r.start_min):''})),h('td',{},h('input',{type:'time',class:'ltr','aria-label':nm+' تا',value:r?hm(r.end_min):''})))}))}
+$('#stnew').onclick=()=>edit(null);
+$('#stf').onsubmit=async e=>{e.preventDefault();const m=$('#stm');m.className='msg';m.textContent='';const hours=[];
+ for(const tr of $('#sthr').children){const [a,b]=tr.querySelectorAll('input');if(a.value&&b.value)hours.push({weekday:+tr.dataset.wd,start_min:mm(a.value),end_min:mm(b.value)});else if(a.value||b.value){m.className='msg err';m.textContent='برای هر روز، هم «از» و هم «تا» را پر کنید.';return}}
+ const serviceIds=[...$('#stsv').querySelectorAll('input:checked')].map(i=>+i.value);
+ try{await call('/api/admin/staff'+(editing?'/'+editing:''),{method:'POST',body:{name:$('#stn').value,active:$('#sta').checked,serviceIds,hours}});await staffs();$('#stm').className='msg ok';$('#stm').textContent='ذخیره شد ✅'}
+ catch(x){m.className='msg err';m.textContent=x.code==='bad_hours'?'ساعت‌های کاری درست نیست (پایان باید بعد از شروع باشد و روی هم نیفتند).':x.code==='bad_staff'?'نام یا خدمات درست نیست.':errText(x)}};
+// business categories: one primary subcategory + up to maxExtra others (the old category code follows the primary one on the server)
+function catForm(){
+ const pick=$('#cprim');pick.replaceChildren(h('option',{value:''},'انتخاب کنید'),...CAT.tree.map(m=>h('optgroup',{label:m.name},...m.children.map(c=>h('option',{value:c.slug,selected:c.slug===CAT.primary},c.name)))));
+ const sel=new Set(CAT.extra),primMain=CAT.tree.find(m=>m.children.some(c=>c.slug===CAT.primary))?.slug;
+ const count=()=>{const n=$('#cextra').querySelectorAll('input:checked').length;$('#cxn').textContent=`(${fa(n)} از ${fa(CAT.maxExtra)})`;
+  $('#cextra').querySelectorAll('input').forEach(i=>{i.disabled=i.value===pick.value||(!i.checked&&n>=CAT.maxExtra)})};
+ $('#cextra').replaceChildren(...CAT.tree.map(m=>h('details',{open:m.slug===primMain||m.children.some(c=>sel.has(c.slug))},h('summary',{},m.name),
+  h('div',{class:'chips',style:'margin:6px 0 10px'},...m.children.map(c=>h('label',{class:'chip',style:'display:inline-flex;gap:8px;align-items:center;margin:0'},
+   h('input',{type:'checkbox',value:c.slug,checked:sel.has(c.slug),onchange:count,style:'width:20px;min-height:20px'}),c.name))))));
+ pick.onchange=()=>{const i=$('#cextra').querySelector(`input[value="${CSS.escape(pick.value)}"]`);if(i)i.checked=false;count()};count()}
+async function catLoad(){$('#cm').textContent='';try{await cats();catForm()}catch(e){$('#cm').className='msg err';$('#cm').textContent=errText(e)}}
+$('#catf').onsubmit=async e=>{e.preventDefault();const m=$('#cm');m.className='msg';m.textContent='';
+ const primary=$('#cprim').value,extra=[...$('#cextra').querySelectorAll('input:checked')].map(i=>i.value).filter(x=>x!==primary);
+ if(!primary&&extra.length){m.className='msg err';m.textContent='اول دستهٔ اصلی را انتخاب کنید.';return}
+ try{const r=await call('/api/admin/categories',{method:'POST',body:{primary,extra}});me.business.category=r.category;await cats(true);catForm();m.className='msg ok';m.textContent='ذخیره شد ✅'}
+ catch(x){m.className='msg err';m.textContent=x.code==='bad_categories'?(/At most/.test(x.message)?`حداکثر ${fa(CAT.maxExtra)} دستهٔ دیگر می‌توانید انتخاب کنید.`:'یکی از دسته‌ها دیگر فعال نیست؛ صفحه را تازه کنید.'):errText(x)}};
+// location / marketplace listing
+const latin=s=>String(s).trim().replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫،,]/g,'.');
+let LM=null,lmap=null,lpin=null;
+function setPin(lat,lng,pan){$('#llat').value=lat.toFixed(6);$('#llng').value=lng.toFixed(6);if(!lmap)return;
+ if(!lpin){lpin=nodeMarker(LM.L,[lat,lng],h('span',{class:'locpin','aria-label':'موقعیت مجموعه'}),{draggable:true}).addTo(lmap);lpin.on('dragend',()=>{const p=lpin.getLatLng();setPin(p.lat,p.lng,false)})}
+ else lpin.setLatLng([lat,lng]);if(pan)lmap.setView([lat,lng],Math.max(lmap.getZoom(),15))}
+async function locMap(){if(lmap){setTimeout(()=>lmap.invalidateSize(),50);return}
+ try{LM=await loadMap();const b=me.business,has=b.lat!=null;lmap=LM.create($('#lmap'),{center:has?[b.lat,b.lng]:DEFAULT_CENTER,zoom:has?15:11});$('#lmsg').remove();
+  if(has)setPin(b.lat,b.lng,false);lmap.on('click',e=>setPin(e.latlng.lat,e.latlng.lng,false))}
+ catch{$('#lmsg').textContent='نقشه بارگذاری نشد؛ مختصات را دستی وارد کنید یا «موقعیت فعلی من» را بزنید.'}}
+$('#llat').onchange=$('#llng').onchange=()=>{const a=latin($('#llat').value),o=latin($('#llng').value);if(a&&o&&isFinite(a)&&isFinite(o))setPin(+a,+o,true)};
+$('#lme').onclick=async()=>{try{const [a,o]=await locate();setPin(a,o,true)}catch{$('#locm').className='msg err';$('#locm').textContent='دسترسی به موقعیت مکانی داده نشد.'}};
+$('#locf').onsubmit=async e=>{e.preventDefault();const m=$('#locm');m.className='msg';m.textContent='';
+ try{const r=await call('/api/admin/settings',{method:'POST',body:{listed:$('#llist').checked,lat:latin($('#llat').value),lng:latin($('#llng').value)}});
+  Object.assign(me.business,r);m.className='msg ok';m.textContent=r.listed?'ذخیره شد ✅ مجموعه روی نقشه نمایش داده می‌شود.':'ذخیره شد ✅'}
+ catch(x){m.className='msg err';m.textContent=x.code==='bad_profile'?(/before listing/.test(x.message)?'برای نمایش روی نقشه، اول موقعیت مجموعه را مشخص کنید.':'مختصات معتبر نیست؛ روی نقشه کلیک کنید.'):errText(x)}};
+function sets(){const b=me.business;$('#dpc').value=b.depositPercent||0;$('#sm2').textContent='';$('#pm').textContent='';$('#locm').textContent='';
+ catLoad();$('#llist').checked=!!b.listed;if(b.lat!=null){$('#llat').value=b.lat;$('#llng').value=b.lng}locMap();
+ $('#pcity').value=b.city||'';$('#pphone').value=b.phone||'';$('#paddr').value=b.address||'';$('#pabout').value=b.about||'';$('#pview').href='/book/'+b.slug}
+$('#pf').onsubmit=async e=>{e.preventDefault();const m=$('#pm');m.className='msg';m.textContent='';
+ try{const r=await call('/api/admin/settings',{method:'POST',body:{city:$('#pcity').value,phone:$('#pphone').value,address:$('#paddr').value,about:$('#pabout').value}});
+  Object.assign(me.business,r);m.className='msg ok';m.textContent='ذخیره شد ✅'}
+ catch(x){m.className='msg err';m.textContent=x.code==='bad_profile'?(/phone/.test(x.message)?'شمارهٔ تلفن فقط می‌تواند رقم، فاصله، خط تیره و + داشته باشد.':'متن یکی از فیلدها بیش از حد مجاز است.'):errText(x)}};
+$('#sf').onsubmit=async e=>{e.preventDefault();const m=$('#sm2');m.className='msg';m.textContent='';try{const r=await call('/api/admin/settings',{method:'POST',body:{depositPercent:+$('#dpc').value}});me.business.depositPercent=r.depositPercent;m.className='msg ok';m.textContent='ذخیره شد ✅'}catch(x){m.className='msg err';m.textContent=x.code==='bad_settings'?'یک عدد صحیح از ۰ تا ۱۰۰ وارد کنید.':errText(x)}};
+// ---- Photos (cover 16:9, gallery 4:3, staff 1:1). Resized here; every photo waits for a Nobatyar moderator. ----
+const IST={pending:['در انتظار بررسی','pending'],approved:['منتشر شده','confirmed'],rejected:['رد شد','cancelled']};
+const IMGERR={bad_alt:'یک توضیح کوتاه برای عکس بنویسید (۲ تا ۱۲۰ نویسه).',image_too_large:'حجم عکس حتی بعد از کوچک‌سازی زیاد است؛ عکس ساده‌تری انتخاب کنید.',
+ bad_image_type:'فقط عکس JPEG، PNG یا WebP پذیرفته می‌شود.',bad_image_size:'اندازهٔ عکس پذیرفته نشد؛ دوباره انتخابش کنید.',bad_image_shape:'برش عکس درست نبود؛ دوباره انتخابش کنید.',
+ too_many_pending:'۲۰ عکس در انتظار بررسی دارید؛ کمی صبر کنید تا ناظر بررسی کند.',gallery_full:'گالری حداکثر ۱۲ عکس دارد؛ اول یکی را حذف کنید.',
+ media_unavailable:'محل ذخیرهٔ عکس روی سرور آماده نیست؛ به پشتیبانی خبر دهید.',bad_staff:'این همکار پیدا نشد؛ صفحه را تازه کنید.',owner_only:'فقط مدیر مجموعه می‌تواند عکس بگذارد یا حذف کند.'};
+let iurls=[];
+const imsg=(id,t,ok)=>{const m=$('#'+id);m.className='msg '+(ok?'ok':'err');m.textContent=t};
+function thumb(img,ratio){const el=h('img',{alt:img.alt,width:'400',height:String(Math.round(400/ratio)),decoding:'async'});
+ privateImageUrl(`/api/admin/images/${img.id}/file?w=400`,token).then(u=>{iurls.push(u);el.src=u}).catch(()=>{el.alt='پیش‌نمایش بارگذاری نشد'});return el}
+function photoCard(img,ratio,box){const [t,c]=IST[img.status]||[img.status,''];
+ return h('figure',{class:'ph',style:'--r:'+ratio},thumb(img,ratio),h('figcaption',{},h('span',{class:'tag '+c},t),
+  img.status==='rejected'&&img.rejectReason?h('small',{class:'why'},'دلیل: '+img.rejectReason):null,h('small',{class:'alt'},img.alt),
+  h('button',{class:'link',type:'button',style:'color:var(--bad)',onclick:async e=>{if(!confirm('این عکس حذف شود؟'))return;e.currentTarget.disabled=true;
+   try{await call(`/api/admin/images/${img.id}/delete`,{method:'POST',body:{}});await imgs();imsg(box,'عکس حذف شد.',true)}catch(x){imsg(box,IMGERR[x.code]||errText(x))}}},'حذف')))}
+function picker(kind,refId,title,box){
+ const file=h('input',{type:'file',accept:ACCEPT,'aria-label':title+' — انتخاب فایل'}),
+  alt=h('input',{maxlength:'120',placeholder:'توضیح کوتاه، مثلاً «فضای انتظار با نور روز»','aria-label':'توضیح عکس — '+title}),
+  out=h('small',{class:'sub',style:'margin:0','aria-live':'polite'}),btn=h('button',{class:'btn sm',type:'button'},'ارسال برای بررسی');
+ btn.onclick=async()=>{out.style.color='';
+  const bad=t=>{out.style.color='var(--bad)';out.textContent=t;btn.disabled=false};
+  if(!file.files[0])return bad('اول یک عکس انتخاب کنید.');
+  if(alt.value.trim().length<2){alt.focus();return bad('یک توضیح کوتاه برای عکس بنویسید؛ برای کم‌بینایان خوانده می‌شود.')}
+  btn.disabled=true;out.textContent='در حال آماده‌سازی عکس…';
+  try{const parts=await resizeForUpload(file.files[0],kind);out.textContent='در حال ارسال…';
+   const files=await Promise.all(parts.map(async p=>({width:p.width,data:await toBase64(p.blob)})));
+   await call('/api/admin/images',{method:'POST',body:{kind,refId,alt:alt.value,files}});
+   await imgs();imsg(box,'عکس ارسال شد ✅ بعد از بررسی ناظر در صفحهٔ شما نمایش داده می‌شود.',true)}
+  catch(x){bad(x instanceof PhotoError?x.message:IMGERR[x.code]||errText(x))}};
+ return h('div',{class:'ph-up'},h('b',{},title),file,alt,btn,out)}
+async function imgs(){
+ iurls.forEach(u=>URL.revokeObjectURL(u));iurls=[];$('#iview').href='/book/'+me.business.slug;
+ for(const id of ['im','im-cover','im-gallery','im-staff'])$('#'+id).textContent='';
+ let r,st;try{[r,st]=await Promise.all([call('/api/admin/images'),call('/api/admin/staff').catch(()=>[])])}catch(e){imsg('im',errText(e));return}
+ const R=r.limits.ratios,of=k=>r.images.filter(i=>i.kind===k),owner=me.role==='owner';
+ const cov=of('cover');
+ $('#i-cover').replaceChildren(...cov.map(i=>photoCard(i,R.cover,'im-cover')),picker('cover',null,cov.some(i=>i.status!=='rejected')?'کاور تازه (جای فعلی را می‌گیرد)':'عکس کاور','im-cover'));
+ const gal=of('gallery'),live=gal.filter(i=>i.status!=='rejected').length;
+ $('#i-gn').textContent=`${fa(live)} از ${fa(r.limits.gallery)}`;
+ $('#i-gal').replaceChildren(...gal.map(i=>photoCard(i,R.gallery,'im-gallery')),live<r.limits.gallery?picker('gallery',null,'عکس تازهٔ گالری','im-gallery'):h('p',{class:'empty'},'گالری پر است؛ برای عکس تازه، یکی را حذف کنید.'));
+ $('#i-staff').replaceChildren(...(st.length?st.map(s=>{const mine=r.images.filter(i=>i.kind==='staff'&&i.refId===s.id);
+  return h('div',{class:'ph-st'},h('h3',{},s.name,s.active?'':h('small',{class:'sub'},' (غیرفعال)')),
+   h('div',{class:'ph-grid'},...mine.map(i=>photoCard(i,R.staff,'im-staff')),picker('staff',s.id,mine.some(i=>i.status!=='rejected')?'عکس تازهٔ '+s.name:'عکس '+s.name,'im-staff')))}):[h('p',{class:'empty'},'هنوز همکاری ثبت نشده؛ از بخش «همکاران» اضافه کنید.')]));
+ if(!owner)$('#v-img').querySelectorAll('.ph-up,.ph button').forEach(e=>e.hidden=true)}
+async function custs(){const r=await call('/api/admin/customers'),tb=$('#crows');tb.replaceChildren(...r.map(c=>h('tr',{},h('td',{},c.name),h('td',{class:'ltr'},faDigits(c.phone)),h('td',{},fa(c.visits)))))}
+// ---- Payments dashboard ----
+let pdays=30;
+const PST={paid:['پرداخت‌شده','--c-paid'],pending:['منتظر پرداخت','--c-pend'],failed:['ناموفق','--c-fail'],expired:['منقضی (پرداخت نشد)','--c-exp']};
+const tm=n=>h('span',{},fa(n),h('small',{},'تومان'));
+const when=ms=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:me.business.timezone,day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'}).format(new Date(ms));
+function delta(el,cur,prev){if(!prev){el.className='delta '+(cur?'up':'flat');el.textContent=cur?'جدید':'—';return}
+ const p=(cur-prev)/prev*100;el.className='delta '+(p>0.05?'up':p<-0.05?'down':'flat');el.textContent=(p>0?'+':p<0?'−':'')+fa(Math.abs(p).toFixed(1))+'٪'}
+function li(title,sub,right){return h('div',{class:'pay-li'},h('div',{class:'l'},h('b',{},title),h('small',{},sub)),h('div',{class:'r'},right))}
+function chart(box,series){box.replaceChildren();const n=series.length,W=600,H=150,P=4,max=Math.max(1,...series.flatMap(d=>[d.revenue,d.previous]));
+ const x=i=>P+i*(W-2*P)/Math.max(1,n-1),y=v=>H-P-v/max*(H-2*P),pts=k=>series.map((d,i)=>x(i).toFixed(1)+','+y(d[k]).toFixed(1)).join(' ');
+ const NS='http://www.w3.org/2000/svg',el=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+ const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,preserveAspectRatio:'none','aria-hidden':'true'});
+ for(let g=0;g<=3;g++)svg.append(el('line',{x1:0,x2:W,y1:P+g*(H-2*P)/3,y2:P+g*(H-2*P)/3,stroke:'var(--line)','stroke-width':1,'vector-effect':'non-scaling-stroke'}));
+ svg.append(el('polyline',{points:pts('previous'),fill:'none',stroke:'var(--c-exp)','stroke-width':1.5,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'}));
+ svg.append(el('polygon',{points:`${x(0)},${H-P} ${pts('revenue')} ${x(n-1)},${H-P}`,fill:'color-mix(in srgb,var(--acc) 12%,transparent)'}));
+ svg.append(el('polyline',{points:pts('revenue'),fill:'none',stroke:'var(--acc)','stroke-width':2.5,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'}));
+ const cur=el('line',{y1:0,y2:H,stroke:'var(--mute)','stroke-dasharray':'3 3','vector-effect':'non-scaling-stroke',visibility:'hidden'});svg.append(cur);
+ const tip=h('div',{class:'tip',hidden:true}),wrap=h('div',{style:'position:relative'},svg,tip);
+ wrap.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((e.clientX-r.left)/r.width*(n-1)))),d=series[i];
+  cur.setAttribute('x1',x(i));cur.setAttribute('x2',x(i));cur.setAttribute('visibility','visible');tip.hidden=false;tip.style.left=(x(i)/W*100)+'%';tip.textContent=jalaliShort(d.date)+' · '+fa(d.revenue)+' تومان'+(d.previous?' (قبل: '+fa(d.previous)+')':'')};
+ wrap.onpointerleave=()=>{tip.hidden=true;cur.setAttribute('visibility','hidden')};
+ box.append(wrap,h('div',{class:'ax'},h('span',{},jalaliShort(series[0].date)),h('span',{},'سقف '+fa(max)),h('span',{},'امروز')))}
+async function pay(){
+ $('#p-period').replaceChildren(...[7,30,90].map(d=>h('button',{class:'chip',type:'button','aria-pressed':String(d===pdays),onclick:()=>{pdays=d;pay()}},fa(d)+' روز اخیر')));
+ let r;try{r=await call('/api/admin/payments?days='+pdays)}catch(e){$('#p-note').textContent=e.status===403?'این بخش فقط برای مدیر است.':errText(e);return}
+ $('#p-today').replaceChildren(tm(r.today.collected));$('#p-yest').replaceChildren(tm(r.today.yesterday));
+ $('#p-pct').textContent=r.depositPercent?fa(r.depositPercent)+'٪ قیمت خدمت':'خاموش';
+ $('#p-note').textContent=r.depositPercent?'':'بیعانه خاموش است؛ درآمد نوبت‌ها همچنان محاسبه می‌شود.';
+ $('#p-range').textContent='از '+jalali(r.from)+' تا امروز';
+ const ds=r.deposits,tot=Object.values(ds).reduce((a,x)=>a+x.amount,0);
+ $('#p-bar').replaceChildren(...Object.entries(PST).filter(([k])=>ds[k].amount>0).map(([k,[,c]])=>h('i',{style:`flex:${ds[k].amount};background:var(${c})`,title:PST[k][0]})));
+ $('#p-bar').setAttribute('aria-label',Object.entries(PST).map(([k,[t]])=>t+' '+fa(ds[k].amount)+' تومان').join('، '));
+ $('#p-legend').replaceChildren(...Object.entries(PST).map(([k,[t,c]])=>li(h('span',{},h('i',{class:'sw',style:`background:var(${c})`}),t),fa(ds[k].count)+' پرداخت',tm(ds[k].amount))));
+ if(!tot)$('#p-legend').append(h('p',{class:'empty'},'در این بازه پرداخت آنلاینی ثبت نشده.'));
+ $('#p-rev').replaceChildren(tm(r.revenue.total));$('#p-rev-p').replaceChildren(tm(r.revenue.previous));delta($('#p-rev-d'),r.revenue.total,r.revenue.previous);chart($('#p-chart'),r.revenue.series);
+ $('#p-new').textContent=fa(r.customers.new);$('#p-new-p').textContent=fa(r.customers.previous);delta($('#p-new-d'),r.customers.new,r.customers.previous);
+ const list=(id,rows,f,empty)=>$(id).replaceChildren(...(rows.length?rows.map(f):[h('p',{class:'empty'},empty)]));
+ list('#p-top',r.customers.top,c=>li(c.name,h('span',{class:'ltr',style:'display:inline-block'},faDigits(c.phone.replace(/^\+98/,'0'))),h('span',{},tm(c.spend),h('small',{style:'display:block;color:var(--mute);font-weight:400'},fa(c.visits)+' نوبت'))),'هنوز نوبتی در این بازه نیست.');
+ list('#p-recent',r.recent,p=>li(p.customer+' · '+p.service,when(p.paidMs||p.createdMs)+(p.refId?' · کد پیگیری '+faDigits(p.refId):''),h('span',{},tm(p.amount))),'بیعانهٔ پرداخت‌شده‌ای در این بازه نیست.');
+ list('#p-prob',r.problems,p=>li(p.customer+' · '+p.service,when(p.createdMs)+' · نوبت آزاد شد',h('span',{},tm(p.amount),h('span',{class:'tag '+p.status},PST[p.status][0]))),'پرداخت ناموفقی نداشته‌اید 👌');
+}
+$('#p-set').onclick=()=>show('v-set');
+// ---- Reviews (owner can reply and report; hiding is for Nobatyar moderators only) ----
+let rfilter='all',rcursor='0';
+const RF=[['all','همه'],['unreplied','بی‌پاسخ'],['low','۱ و ۲ ستاره'],['held','در انتظار / پنهان']];
+const RST={pending:'در انتظار بررسی ناظر',hidden:'پنهان‌شده توسط ناظر'};
+function rkpis(s){
+ $('#r-avg').replaceChildren(s.average!=null?h('span',{},avg1(s.average),' ',stars(s.average)):'—');$('#r-n').textContent=fa(s.count);$('#r-rep').textContent=s.count?fa(s.repliedPct)+'٪':'—';
+ $('#r-note').textContent=[s.count<3?'میانگین در صفحهٔ عمومی از سومین نظر منتشرشده نمایش داده می‌شود.':'',s.held?`${fa(s.held)} نظر در انتظار بررسی یا پنهان است.`:''].filter(Boolean).join(' ')}
+const rkpisRefresh=()=>call('/api/admin/reviews?filter=all&cursor=0').then(r=>rkpis(r.summary)).catch(()=>{});
+async function revs(reset=true){
+ $('#rvview').href='/book/'+me.business.slug+'#reviews';
+ $('#r-filter').replaceChildren(...RF.map(([k,t])=>h('button',{class:'chip',type:'button','aria-pressed':String(k===rfilter),onclick:()=>{rfilter=k;revs()}},t)));
+ if(reset){rcursor='0';$('#r-list').replaceChildren();$('#r-m').textContent=''}
+ let r;try{r=await call(`/api/admin/reviews?filter=${rfilter}&cursor=${rcursor}`)}catch(e){$('#r-m').className='msg err';$('#r-m').textContent=e.status===403?'این بخش فقط برای مدیر است.':errText(e);return}
+ rkpis(r.summary);
+ rcursor=r.nextCursor;$('#r-more').hidden=!r.nextCursor;
+ if(reset&&!r.reviews.length)$('#r-list').append(h('p',{class:'empty'},rfilter==='all'?'هنوز نظری ثبت نشده. بعد از هر نوبت انجام‌شده، از مشتری با پیامک نظر خواسته می‌شود.':'نظری با این فیلتر نیست.'));
+ $('#r-list').append(...r.reviews.map(ownerItem))}
+$('#r-more').onclick=()=>revs(false);
+function ownerItem(rv){
+ const box=h('article',{class:'rv'});
+ const replyArea=()=>{const wrap=h('div',{});
+  if(rv.status!=='published')return wrap;
+  const send=async v=>{try{const r=await call(`/api/admin/reviews/${rv.id}/reply`,{method:'POST',body:{body:v}});rv.reply=r.reply;draw();rkpisRefresh()}catch(e){$('#r-m').className='msg err';$('#r-m').textContent=errText(e)}};
+  const form=val=>{const ta=h('textarea',{rows:'3',maxlength:'1000','aria-label':'پاسخ به '+rv.displayName,placeholder:'پاسخ عمومی شما زیر همین نظر نمایش داده می‌شود.'});ta.value=val;
+   wrap.replaceChildren(ta,h('div',{class:'rv-tools'},h('button',{class:'btn sm',type:'button',onclick:()=>send(ta.value)},'انتشار پاسخ'),h('button',{class:'link',type:'button',onclick:view},'انصراف')));ta.focus()};
+  function view(){
+   if(rv.reply)wrap.replaceChildren(h('div',{class:'rv-reply'},h('b',{},'پاسخ شما · '+jdate(rv.reply.ms)),rv.reply.body),
+    h('div',{class:'rv-tools'},h('button',{class:'link',type:'button',onclick:()=>form(rv.reply.body)},'ویرایش پاسخ'),h('button',{class:'link',type:'button',style:'color:var(--bad)',onclick:()=>send('')},'حذف پاسخ')));
+   else wrap.replaceChildren(h('div',{class:'rv-tools'},h('button',{class:'btn g sm',type:'button',onclick:()=>form('')},'پاسخ دادن')))}
+  view();return wrap};
+ function draw(){
+  const reasons=h('select',{'aria-label':'دلیل گزارش'},...REPORT_REASONS.map(([k,t])=>h('option',{value:k},t))),note=h('input',{maxlength:'500',placeholder:'توضیح برای ناظر (اختیاری)','aria-label':'توضیح گزارش',style:'min-height:40px;flex:1 1 200px'}),out=h('span',{class:'sub',style:'margin:0;font-size:.8rem'});
+  const rep=rv.status==='published'?h('details',{},h('summary',{},'گزارش به ناظر نوبت‌یار'),h('div',{class:'row'},reasons,note,h('button',{class:'btn g sm',type:'button',onclick:async e=>{const b=e.currentTarget;b.disabled=true;
+   try{await call(`/api/admin/reviews/${rv.id}/report`,{method:'POST',body:{reason:reasons.value,note:note.value}});out.textContent='گزارش ثبت شد؛ ناظر بررسی می‌کند. نظر تا آن موقع منتشر می‌ماند.'}catch(x){out.textContent=errText(x);b.disabled=false}}},'ارسال'),out)):null;
+  const ra=replyArea();
+  box.replaceChildren(
+   h('div',{class:'rv-h'},h('span',{class:'rv-av','aria-hidden':'true'},[...rv.customer][0]||'؟'),
+    h('span',{class:'who'},h('b',{},rv.customer,h('small',{style:'font-weight:400;color:var(--mute)'},' · نمایش عمومی: '+rv.displayName)),h('small',{},[rv.service,'نوبت '+jdate(rv.bookingStartMs),'نظر '+jdate(rv.createdMs),rv.edited&&'ویرایش‌شده'].filter(Boolean).join(' · '))),stars(rv.rating)),
+   h('div',{class:'rv-tools'},RST[rv.status]?h('span',{class:'tag '+rv.status},RST[rv.status]):null,rv.ownerBooked?h('span',{class:'vb own'},'رزرو ثبت‌شده توسط شما'):null,rv.openReports?h('span',{class:'tag pending'},`${fa(rv.openReports)} گزارش باز`):null),
+   rv.body?h('p',{class:'tx'},rv.body):h('p',{class:'tx',style:'color:var(--mute)'},'(بدون متن)'),ra,...(rep?[rep]:[]))}
+ draw();return box}
+if(token)boot();
+</script></body></html>

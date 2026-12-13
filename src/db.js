@@ -1,0 +1,173 @@
+import { DatabaseSync } from 'node:sqlite';
+import { faNorm } from './text.js';
+import { seedCatalog, backfillBusinessCategories } from './catalog.js';
+
+export const SCHEMA = `
+PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS businesses(
+  id INTEGER PRIMARY KEY, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT 'Asia/Tehran', whatsapp TEXT,
+  slot_step_min INTEGER NOT NULL DEFAULT 15, min_notice_min INTEGER NOT NULL DEFAULT 60,
+  max_days_ahead INTEGER NOT NULL DEFAULT 60, cancel_cutoff_min INTEGER NOT NULL DEFAULT 120);
+CREATE TABLE IF NOT EXISTS services(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
+  name TEXT NOT NULL, duration_min INTEGER NOT NULL CHECK(duration_min>0),
+  price INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS staff(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
+  name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS staff_services(
+  staff_id INTEGER NOT NULL REFERENCES staff(id), service_id INTEGER NOT NULL REFERENCES services(id),
+  PRIMARY KEY(staff_id, service_id));
+CREATE TABLE IF NOT EXISTS working_hours(
+  staff_id INTEGER NOT NULL REFERENCES staff(id), weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
+  start_min INTEGER NOT NULL, end_min INTEGER NOT NULL CHECK(end_min>start_min));
+CREATE TABLE IF NOT EXISTS time_off(
+  id INTEGER PRIMARY KEY, staff_id INTEGER NOT NULL REFERENCES staff(id),
+  start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, reason TEXT);
+CREATE TABLE IF NOT EXISTS customers(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
+  phone TEXT NOT NULL, name TEXT NOT NULL, UNIQUE(business_id, phone));
+CREATE TABLE IF NOT EXISTS bookings(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
+  staff_id INTEGER NOT NULL REFERENCES staff(id), service_id INTEGER NOT NULL REFERENCES services(id),
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'confirmed' CHECK(status IN('confirmed','cancelled','completed','no_show')),
+  channel TEXT NOT NULL DEFAULT 'web', token TEXT NOT NULL, created_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_bookings_staff_time ON bookings(staff_id, start_ms, end_ms);
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
+  phone TEXT NOT NULL UNIQUE, name TEXT NOT NULL, pass_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'owner' CHECK(role IN('owner','staff')), active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS sessions(
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id),
+  token_hash TEXT NOT NULL UNIQUE, expires_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS reminders(
+  id INTEGER PRIMARY KEY, booking_id INTEGER NOT NULL REFERENCES bookings(id),
+  kind TEXT NOT NULL, due_ms INTEGER NOT NULL, sent_ms INTEGER);
+CREATE TABLE IF NOT EXISTS payments(
+  id INTEGER PRIMARY KEY, booking_id INTEGER NOT NULL REFERENCES bookings(id), gateway TEXT NOT NULL,
+  authority TEXT NOT NULL UNIQUE, amount_toman INTEGER NOT NULL, ref_id TEXT,
+  status TEXT NOT NULL DEFAULT 'pending', created_ms INTEGER NOT NULL, paid_ms INTEGER);
+CREATE TABLE IF NOT EXISTS notifications(
+  id INTEGER PRIMARY KEY, business_id INTEGER, booking_id INTEGER, channel TEXT NOT NULL,
+  to_addr TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL, created_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS reviews(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
+  booking_id INTEGER NOT NULL UNIQUE REFERENCES bookings(id),
+  customer_id INTEGER NOT NULL REFERENCES customers(id), service_id INTEGER NOT NULL REFERENCES services(id),
+  staff_id INTEGER NOT NULL REFERENCES staff(id),
+  rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+  body TEXT CHECK(body IS NULL OR length(body) <= 1000),
+  display_name TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'customer' CHECK(source IN('customer','owner')),
+  status TEXT NOT NULL DEFAULT 'published' CHECK(status IN('published','pending','hidden','removed')),
+  flags TEXT, created_ms INTEGER NOT NULL, edited_ms INTEGER,
+  reply_body TEXT CHECK(reply_body IS NULL OR length(reply_body) <= 1000), reply_user_id INTEGER REFERENCES users(id), reply_ms INTEGER);
+CREATE INDEX IF NOT EXISTS ix_reviews_business ON reviews(business_id, status, created_ms DESC);
+CREATE TABLE IF NOT EXISTS review_reports(
+  id INTEGER PRIMARY KEY, review_id INTEGER NOT NULL REFERENCES reviews(id),
+  reporter_kind TEXT NOT NULL CHECK(reporter_kind IN('owner','public')), reporter_key TEXT NOT NULL,
+  reason TEXT NOT NULL CHECK(reason IN('spam','offensive','fake','personal_info','conflict','other')),
+  note TEXT CHECK(note IS NULL OR length(note) <= 500),
+  status TEXT NOT NULL DEFAULT 'open' CHECK(status IN('open','upheld','dismissed')),
+  created_ms INTEGER NOT NULL, resolved_ms INTEGER, resolved_by INTEGER,
+  UNIQUE(review_id, reporter_key));
+CREATE TABLE IF NOT EXISTS review_events(
+  id INTEGER PRIMARY KEY, review_id INTEGER NOT NULL REFERENCES reviews(id),
+  actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT, created_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS platform_admins(
+  id INTEGER PRIMARY KEY, phone TEXT NOT NULL UNIQUE, name TEXT NOT NULL, pass_hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS admin_sessions(
+  id INTEGER PRIMARY KEY, admin_id INTEGER NOT NULL REFERENCES platform_admins(id),
+  token_hash TEXT NOT NULL UNIQUE, expires_ms INTEGER NOT NULL);
+-- One-time SMS codes. Only an HMAC of the code is stored; rows are kept for rate limiting and audit.
+CREATE TABLE IF NOT EXISTS otp_codes(
+  id INTEGER PRIMARY KEY, phone TEXT NOT NULL, purpose TEXT NOT NULL CHECK(purpose IN('booking','panel_login')),
+  code_hash TEXT NOT NULL, created_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0, used_ms INTEGER, sent INTEGER NOT NULL DEFAULT 1);
+CREATE INDEX IF NOT EXISTS ix_otp_phone ON otp_codes(phone, purpose, created_ms);
+-- Short-lived proof that a phone number passed OTP; required by public booking when booking OTP is on.
+CREATE TABLE IF NOT EXISTS phone_proofs(
+  id INTEGER PRIMARY KEY, phone TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, expires_ms INTEGER NOT NULL);
+-- Customer assistant: a single-use, short-lived confirmation for each action that changes a booking.
+-- Only a hash of the token is stored; result keeps the outcome so a repeated confirm returns it instead of acting twice.
+CREATE TABLE IF NOT EXISTS assistant_confirmations(
+  id INTEGER PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, conversation_id TEXT NOT NULL,
+  action TEXT NOT NULL CHECK(action IN('book','reschedule','cancel')), args TEXT NOT NULL, phone TEXT NOT NULL,
+  business_id INTEGER REFERENCES businesses(id), created_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL, used_ms INTEGER, result TEXT);
+-- Assistant activity log: understood intent, tool calls and outcomes. No message text or audio; phone numbers masked.
+CREATE TABLE IF NOT EXISTS assistant_events(
+  id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL, business_id INTEGER, action TEXT NOT NULL,
+  status TEXT NOT NULL, detail TEXT, created_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_assistant_events ON assistant_events(conversation_id, created_ms);
+-- Marketplace taxonomy (platform-wide reference data): main category (parent_id NULL) → subcategory → catalog service.
+-- legacy_code maps the old businesses.category codes. regulated = needs a licence check before a "verified" badge.
+CREATE TABLE IF NOT EXISTS categories(
+  id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES categories(id), slug TEXT NOT NULL UNIQUE,
+  name_fa TEXT NOT NULL, name_en TEXT NOT NULL, icon TEXT,
+  seo_title_fa TEXT, seo_desc_fa TEXT, seo_title_en TEXT, seo_desc_en TEXT,
+  regulated INTEGER NOT NULL DEFAULT 0, legacy_code TEXT UNIQUE,
+  active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_categories_parent ON categories(parent_id, active, sort_order);
+CREATE TABLE IF NOT EXISTS catalog_services(
+  id INTEGER PRIMARY KEY, category_id INTEGER NOT NULL REFERENCES categories(id), slug TEXT NOT NULL UNIQUE,
+  name_fa TEXT NOT NULL, name_en TEXT NOT NULL, synonyms_fa TEXT, synonyms_en TEXT, icon TEXT,
+  seo_title_fa TEXT, seo_desc_fa TEXT, seo_title_en TEXT, seo_desc_en TEXT,
+  active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_catalog_services_category ON catalog_services(category_id, active, sort_order);
+-- Which categories a business belongs to (one primary). Business-owned: always filtered by business_id.
+CREATE TABLE IF NOT EXISTS business_categories(
+  business_id INTEGER NOT NULL REFERENCES businesses(id), category_id INTEGER NOT NULL REFERENCES categories(id),
+  is_primary INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(business_id, category_id));
+CREATE INDEX IF NOT EXISTS ix_business_categories_category ON business_categories(category_id, business_id);
+-- Business photos (phase 6): cover 16:9, gallery 4:3, staff 1:1 (ref_id = staff id). Files live in <mediaDir>/<storage_key>/<width>.<ext>;
+-- storage_key = sha256 of the largest variant, variants = the widths stored ('400,800,1600'). Shown only after a moderator approves.
+-- 'removed' = taken down by the owner or replaced by a newer approved cover/staff photo (kept for the record, never served).
+CREATE TABLE IF NOT EXISTS images(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
+  kind TEXT NOT NULL CHECK(kind IN ('cover','gallery','staff')), ref_id INTEGER,
+  storage_key TEXT NOT NULL, mime TEXT NOT NULL CHECK(mime IN ('image/webp','image/jpeg','image/png')),
+  width INTEGER NOT NULL, height INTEGER NOT NULL, bytes INTEGER NOT NULL, variants TEXT NOT NULL,
+  alt_fa TEXT NOT NULL, alt_en TEXT, credit TEXT,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','removed')), reject_reason TEXT,
+  sort_order INTEGER NOT NULL DEFAULT 0, created_ms INTEGER NOT NULL, reviewed_ms INTEGER, reviewed_by INTEGER REFERENCES platform_admins(id));
+CREATE INDEX IF NOT EXISTS ix_images_business ON images(business_id, kind, status);
+CREATE INDEX IF NOT EXISTS ix_images_status ON images(status, created_ms);
+CREATE INDEX IF NOT EXISTS ix_images_key ON images(storage_key, status);
+`;
+
+export function openDb(path = ':memory:') {
+  const db = new DatabaseSync(path);
+  // Used by discovery search so Persian spelling variants match (needs Node >= 22.13).
+  db.function('fa_norm', { deterministic: true }, s => (s == null ? null : faNorm(s)));
+  db.exec(SCHEMA);
+  migrate(db);
+  return db;
+}
+/** Runs fn inside BEGIN IMMEDIATE (write lock) so two bookings cannot grab the same slot. */
+export function tx(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try { const r = fn(); db.exec('COMMIT'); return r; }
+  catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+
+/** Adds columns introduced after the first release, so existing databases keep working. */
+export function migrate(db) {
+  const has = (t, c) => db.prepare(`PRAGMA table_info(${t})`).all().some(r => r.name === c);
+  if (!has('businesses', 'deposit_percent')) db.exec('ALTER TABLE businesses ADD COLUMN deposit_percent INTEGER NOT NULL DEFAULT 0');
+  if (!has('bookings', 'pay_status')) db.exec("ALTER TABLE bookings ADD COLUMN pay_status TEXT NOT NULL DEFAULT 'none'");
+  // Public profile (customer booking page).
+  for (const c of ['about', 'address', 'city', 'phone']) if (!has('businesses', c)) db.exec(`ALTER TABLE businesses ADD COLUMN ${c} TEXT`);
+  // Marketplace discovery ("near me"): location, category, explicit opt-in.
+  for (const [c, t] of [['lat', 'REAL'], ['lng', 'REAL'], ['category', 'TEXT'], ['listed', 'INTEGER NOT NULL DEFAULT 0']]) if (!has('businesses', c)) db.exec(`ALTER TABLE businesses ADD COLUMN ${c} ${t}`);
+  db.exec('CREATE INDEX IF NOT EXISTS ix_businesses_geo ON businesses(listed, lat, lng)');
+  // Reviews: cached rating (published reviews only), completion time, and who created the booking.
+  for (const c of ['rating_count', 'rating_sum']) if (!has('businesses', c)) db.exec(`ALTER TABLE businesses ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  if (!has('bookings', 'completed_ms')) db.exec('ALTER TABLE bookings ADD COLUMN completed_ms INTEGER');
+  if (!has('bookings', 'created_by')) db.exec("ALTER TABLE bookings ADD COLUMN created_by TEXT NOT NULL DEFAULT 'customer'");
+  // Taxonomy: optional link from a business's own service to a catalog service (its name, price and duration stay its own).
+  if (!has('services', 'catalog_service_id')) db.exec('ALTER TABLE services ADD COLUMN catalog_service_id INTEGER REFERENCES catalog_services(id)');
+  seedCatalog(db);               // inserts missing taxonomy rows only
+  backfillBusinessCategories(db); // old businesses.category code → primary category, once per business
+}

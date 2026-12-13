@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>نوبت‌یار — رزرو آنلاین سالن و کلینیک نزدیک شما</title>
+<meta name="description" content="سالن‌های زیبایی و کلینیک‌های نزدیک خود را روی نقشه پیدا کنید و همان لحظه آنلاین نوبت بگیرید.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap">
+<link rel="stylesheet" href="/assets/shared.css">
+<style>
+/* Home style: white page, yellow greeting shape with the search box, photo-card categories (Fresha-like). */
+:root{--sun:#FFE68F}
+@media(prefers-color-scheme:dark){:root{--sun:#4A3F14}}
+body{background:var(--surf)}
+.w.dz{max-width:1480px;padding-bottom:40px}
+.hz{position:relative;isolation:isolate;overflow:hidden}
+.hz::before{content:"";position:absolute;z-index:-1;top:0;inset-inline-start:0;width:min(940px,86%);height:100%;background:var(--sun);
+ -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M100 0H24C30 34 42 66 66 88C76 97 88 100 100 97Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M100 0H24C30 34 42 66 66 88C76 97 88 100 100 97Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+.hz .w.dz{padding-bottom:44px}
+.hz header.top{background:none;box-shadow:none;border:0;backdrop-filter:none;padding:8px 6px}
+.top .acts{display:flex;gap:8px;align-items:center}
+.top a{text-decoration:none}
+.hero{padding:10px 6px 0}
+.hero h1{margin:14px 0 20px;font-size:clamp(2rem,6vw,2.9rem);font-weight:900;line-height:1.3;letter-spacing:-.01em}
+.hero h1 span{display:block;margin-top:6px;font-size:clamp(1rem,2.4vw,1.18rem);font-weight:600;color:color-mix(in srgb,var(--ink) 74%,transparent)}
+.search{display:flex;align-items:center;gap:4px;max-width:560px;padding:4px 6px;border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);border-radius:12px;background:var(--surf);box-shadow:0 8px 22px rgba(14,35,38,.08)}
+.search:focus-within{border-color:var(--ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 14%,transparent),0 8px 22px rgba(14,35,38,.08)}
+.search input{flex:1;min-width:0;border:0;min-height:50px;padding:8px 2px;background:transparent;box-shadow:none;font-size:1rem}
+.search input:focus{box-shadow:none;outline:0}
+.search .sb{flex:none;width:44px;height:44px;border:0;border-radius:10px;background:none;color:var(--mute);display:grid;place-items:center;cursor:pointer}
+.search .sb:hover{color:var(--ink)}
+.search .near{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:4px 12px;border:0;border-radius:10px;background:var(--soft);color:var(--acc);font:inherit;font-size:.86rem;font-weight:700;cursor:pointer}
+.search .near:disabled{opacity:.6}
+.search svg{width:20px;height:20px}.search .near svg{width:17px;height:17px}
+/* Voice search (phase 5): browser speech recognition fills the box, then the sentence is understood on the server. */
+.search .mic{flex:none;position:relative;width:44px;height:44px;border:0;border-radius:10px;background:none;color:var(--mute);display:grid;place-items:center;cursor:pointer}
+.search .mic:hover{color:var(--ink)}
+.search .mic[aria-pressed=true]{color:#fff;background:#C2185B}
+.search .mic[aria-pressed=true]::after{content:"";position:absolute;inset:-4px;border-radius:12px;border:2px solid #C2185B;animation:mp 1.2s ease-out infinite}
+@keyframes mp{from{opacity:.8;transform:scale(.92)}to{opacity:0;transform:scale(1.18)}}
+@media(prefers-reduced-motion:reduce){.search .mic[aria-pressed=true]::after{animation:none}}
+.vbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;max-width:560px;margin:8px 2px 0;font-size:.86rem;color:var(--ink)}
+.vbar p{margin:0;flex:1;min-width:200px}
+.vbar .lnk{border:0;background:none;color:var(--acc);font:inherit;font-weight:700;cursor:pointer;min-height:36px;padding:0 4px}
+.vcon{max-width:560px;margin:8px 2px 0;padding:12px 14px;border-radius:12px;background:var(--surf);box-shadow:var(--sh1);font-size:.88rem;line-height:1.8}
+.vcon p{margin:0 0 8px}.vcon .row{display:flex;gap:8px;flex-wrap:wrap}
+.und{margin:0 2px 14px;padding:10px 12px;border-radius:14px;background:var(--soft);font-size:.86rem}
+.und .uk{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.und .uk>span:first-child{color:var(--mute);font-weight:600}
+.und .tag{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:2px 10px;border-radius:99px;background:var(--surf);font-weight:700}
+.und .tag button{border:0;background:none;color:var(--mute);font:inherit;cursor:pointer;padding:0 2px;min-width:24px;min-height:24px}
+.und .tag button:hover{color:var(--bad)}
+.und .cq{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+.und .cq b{font-weight:800}
+.sec h2,.rhead h2{margin:0;font-size:clamp(1.2rem,2.6vw,1.5rem);font-weight:800;line-height:1.5}
+.sec{margin:6px 0 30px}.sec h2{margin:0 2px 14px}
+.cg{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.cg.sm{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media(min-width:760px){.cg{grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.cg.sm{grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}}
+.ct{display:flex;flex-direction:column;padding:0;border:0;border-radius:12px;overflow:hidden;background:var(--surf);color:var(--ink);font:inherit;text-align:start;cursor:pointer;
+ box-shadow:0 1px 2px rgba(14,35,38,.07),0 4px 16px rgba(14,35,38,.09);transition:transform .2s var(--ease),box-shadow .2s}
+.ct:hover{transform:translateY(-2px);box-shadow:var(--sh2)}
+.ct[aria-pressed=true]{box-shadow:0 0 0 2.5px var(--ink),var(--sh2)}
+.ct .ph{position:relative;aspect-ratio:16/9;display:grid;place-items:center;overflow:hidden;color:var(--hue);
+ background:linear-gradient(150deg,color-mix(in srgb,var(--hue) 10%,var(--surf)),color-mix(in srgb,var(--hue) 24%,var(--surf)))}
+.ct .ph::before,.ct .ph::after{content:"";position:absolute;border-radius:50%;background:color-mix(in srgb,var(--hue) 14%,transparent)}
+.ct .ph::before{width:62%;aspect-ratio:1;top:-28%;inset-inline-end:-12%}
+.ct .ph::after{width:34%;aspect-ratio:1;bottom:-14%;inset-inline-start:8%}
+.ct .ph svg{position:relative;z-index:1;width:30%;max-width:64px;height:auto;transition:transform .3s var(--ease)}
+.ct:hover .ph svg{transform:scale(1.08) rotate(-4deg)}
+.cg.sm .ph{aspect-ratio:16/10}.cg.sm .ph svg{width:34%}
+.ct .lb{padding:10px 12px 12px;font-weight:700;font-size:.92rem;line-height:1.5}
+.cg.sm .lb{padding:8px 10px 10px;font-size:.84rem}
+.ct .lb small{display:block;font-weight:600;font-size:.76rem;color:var(--mute)}
+.chips{display:flex;gap:8px;overflow-x:auto;margin:0 2px 14px;padding:2px 2px 6px;scrollbar-width:thin}
+.chip{flex:none;min-height:38px;padding:4px 14px;border:1px solid var(--line);border-radius:99px;background:var(--surf);color:var(--ink);font:inherit;font-size:.86rem;font-weight:600;cursor:pointer}
+.chip:hover{border-color:color-mix(in srgb,var(--ink) 40%,transparent)}
+.chip[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--surf)}
+.rtools{display:flex;align-items:center;gap:6px}
+.sortsel{width:auto;min-height:38px;padding:4px 10px;border-radius:10px;font-size:.86rem}
+.bi .ns{color:var(--ok);font-size:.84rem;font-weight:700}
+.bi .sv b{font-weight:700;color:var(--ink)}
+@media(prefers-color-scheme:dark){.ct{box-shadow:0 0 0 1px var(--line)}.ct .ph{color:color-mix(in srgb,var(--hue) 55%,#fff)}}
+.rhead .lnk{border:0;background:none;color:var(--acc);font:inherit;font-weight:700;font-size:.88rem;cursor:pointer;min-height:40px;padding:0 4px}
+.split{scroll-margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,44%);gap:20px;align-items:start}
+.split.nomap{grid-template-columns:minmax(0,1fr)}
+.split.nomap .mapcol{display:none}
+.rhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 2px 12px;flex-wrap:wrap}
+.rhead p{margin:0;color:var(--mute);font-size:.86rem}.rhead>div{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:18px}
+.biz{display:block;color:inherit;text-decoration:none;border-radius:22px;outline-offset:3px;transition:transform .2s var(--ease)}
+.biz:hover{transform:translateY(-2px)}
+.biz.on .cv{box-shadow:0 0 0 3px var(--acc),var(--sh2)}
+.cv{position:relative;height:170px;border-radius:20px;overflow:hidden;display:grid;place-items:center;box-shadow:var(--sh1);transition:box-shadow .2s;
+ background:radial-gradient(90% 120% at 85% 0%,color-mix(in srgb,#fff 26%,transparent),transparent 55%),radial-gradient(80% 90% at 0% 100%,color-mix(in srgb,var(--deep) 60%,transparent),transparent 70%),linear-gradient(140deg,var(--hue),color-mix(in srgb,var(--hue) 55%,var(--deep)))}
+.cv::after{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.16) 1px,transparent 1.5px);background-size:16px 16px;mask-image:linear-gradient(200deg,#000,transparent 70%)}
+.cv>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.cv.ph::after{display:none}
+.cv b{font-size:3.4rem;font-weight:900;color:#fff;text-shadow:0 6px 24px rgba(0,0,0,.25);position:relative;z-index:1}
+.cv .st{position:absolute;top:10px;inset-inline-start:10px;z-index:1;padding:2px 10px;border-radius:99px;background:color-mix(in srgb,var(--surf) 92%,transparent);color:var(--ink);font-size:.76rem;font-weight:700}
+.cv .st i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:5px;vertical-align:1px;background:var(--bad)}.cv .st.open i{background:var(--ok)}
+.cv .km{position:absolute;bottom:10px;inset-inline-end:10px;z-index:1;padding:2px 10px;border-radius:99px;background:rgba(15,36,39,.55);color:#fff;font-size:.76rem;backdrop-filter:blur(6px)}
+.bi{padding:10px 4px 0;line-height:1.6}
+.bi .n{display:flex;justify-content:space-between;gap:8px;font-weight:800}
+.bi .n>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bi .rt{font-weight:700;font-size:.88rem;white-space:nowrap}.bi .rt small{font-weight:600;color:var(--mute)}.bi .rt.new{font-weight:600;color:var(--mute);font-size:.82rem}
+.bi .m{color:var(--mute);font-size:.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bi .sv{color:var(--mute);font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bi .pr{margin-top:2px;font-size:.92rem}.bi .pr b{font-weight:800}
+.mapcol{position:sticky;top:12px}
+.mapbox{position:relative;height:calc(100vh - 24px);min-height:420px;border-radius:24px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--sh1);background:var(--soft)}
+#map{position:absolute;inset:0;direction:ltr}
+.here{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:500;box-shadow:var(--sh2)}
+.mapmsg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--mute);font-size:.92rem}
+.nm{background:none;border:0}
+.pin{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;direction:rtl;padding:3px 11px;border-radius:99px;background:#fff;color:#0F2427;font:800 .8rem/1.7 Vazirmatn,system-ui,sans-serif;box-shadow:0 2px 10px rgba(14,35,38,.28);border:1px solid rgba(14,35,38,.08);cursor:pointer;transition:transform .15s var(--ease),background-color .15s}
+.pin:hover{transform:translate(-50%,-50%) scale(1.06)}
+.pin.on{background:#0F2427;color:#fff;transform:translate(-50%,-50%) scale(1.12)}
+.me-dot{position:absolute;width:16px;height:16px;transform:translate(-50%,-50%);border-radius:50%;background:#1F6FB2;border:3px solid #fff;box-shadow:0 0 0 6px rgba(31,111,178,.22)}
+.leaflet-popup-content-wrapper{border-radius:18px}
+.leaflet-popup-content{margin:12px 14px;direction:rtl;font-family:Vazirmatn,system-ui,sans-serif;line-height:1.7;min-width:190px}
+.pop b{display:block;font-size:.98rem}.pop small{display:block;color:#566E73}.pop a{display:inline-block;margin-top:8px;color:#0B706F;font-weight:800;text-decoration:none}
+.skel{border-radius:20px;height:240px;background:linear-gradient(90deg,var(--soft),color-mix(in srgb,var(--soft) 40%,var(--surf)),var(--soft));background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.empty-st{text-align:center;padding:48px 20px}.empty-st h2{margin:0 0 6px;font-size:1.1rem}.empty-st p{color:var(--mute);margin:0 0 16px}
+.note{font-size:.84rem;color:var(--mute);margin:0 2px 12px}
+.toggle{display:none}
+@media(max-width:900px){
+ .split{grid-template-columns:minmax(0,1fr)}
+ .mapcol{display:none}
+ body.mapview .mapcol{display:block;position:fixed;inset:0;z-index:20;top:0}
+ body.mapview .mapbox{height:100%;border-radius:0;border:0}
+ body.mapview{overflow:hidden}
+ .toggle{display:inline-flex;transition:opacity .2s;position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:30;border-radius:99px;background:#0F2427;color:#fff;box-shadow:0 10px 30px rgba(14,35,38,.35);gap:8px}
+ .split.nomap .toggle{display:none}
+ body:not(.res-view) .toggle{opacity:0;pointer-events:none} /* only over the results */
+}
+@media(max-width:560px){.grid{grid-template-columns:minmax(0,1fr)}.cv{height:190px}}
+@media(max-width:370px){.search .near .t{display:none}}
+</style></head><body>
+<div class="hz"><div class="w dz">
+<header class="top"><span class="logo">نوبت‌یار<i></i></span><span class="acts"><a class="btn g sm" href="/panel">ورود کسب‌وکارها</a></span></header>
+<section class="hero" aria-labelledby="hi">
+ <h1 id="hi">سلام!<span>امروز نوبت چه کاری را بگیریم؟</span></h1>
+ <form class="search" id="sf" role="search"><label for="q" class="vh">جست‌وجوی خدمت یا مجموعه</label>
+  <button class="sb" aria-label="جست‌وجو"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+  <input id="q" type="search" placeholder="خدمت، مجموعه یا یک جمله؛ مثلاً «فردا عصر مانیکور»" maxlength="200" autocomplete="off">
+  <button class="mic" type="button" id="mic" aria-pressed="false" aria-label="جست‌وجوی صوتی"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+  <button class="near" type="button" id="near" aria-label="نزدیک من"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg><span class="t">نزدیک من</span></button>
+ </form>
+ <div class="vcon" id="vcon" role="dialog" aria-label="دربارهٔ صدای شما" hidden><p id="vtxt"></p><div class="row"><button class="btn sm" type="button" id="vok">قبول و شروع</button><button class="btn sm g" type="button" id="vno">نه، می‌نویسم</button></div></div>
+ <div class="vbar" id="vbar" hidden><p id="vs" aria-live="polite"></p><button class="lnk" type="button" id="vl"></button></div>
+</section>
+</div></div>
+
+<div class="w dz">
+<section class="sec" aria-labelledby="pop-h" id="sec-pop" hidden><h2 id="pop-h">چه خدمتی لازم دارید؟</h2><div class="cg" id="cg-pop"></div></section>
+<section class="sec" aria-labelledby="oth-h" id="sec-oth" hidden><h2 id="oth-h">دسته‌های دیگر</h2><div class="cg sm" id="cg-oth"></div></section>
+
+
+<div class="split" id="split">
+ <main><div class="rhead"><div><h2 id="rh" aria-live="polite">در حال جست‌وجو…</h2><p id="rs"></p></div><div class="rtools"><label for="sort" class="vh">مرتب‌سازی</label><select id="sort" class="sortsel"><option value="relevance">مرتبط‌ترین</option><option value="distance">نزدیک‌ترین</option><option value="price">ارزان‌ترین</option><option value="rating">بهترین امتیاز</option></select><button class="lnk" id="clr" type="button" hidden>نمایش همه</button></div></div><div class="und" id="und" aria-live="polite" hidden></div><div class="chips" id="chips" role="group" aria-label="زیردسته‌ها" hidden></div><p class="note" id="note" hidden></p><div id="list"></div></main>
+ <aside class="mapcol" aria-label="نقشه"><div class="mapbox"><div id="map"></div><p class="mapmsg" id="mapmsg">در حال بارگذاری نقشه…</p>
+  <button class="btn sm here" id="here" type="button" hidden>جست‌وجو در این محدوده</button></div></aside>
+ <button class="btn toggle" id="tg" type="button" aria-pressed="false">نمایش نقشه</button>
+</div>
+</div>
+<script type="module">
+import {$,h,api,fa,toman,faDigits,avg1} from '/assets/shared.js';
+import {loadMap,nodeMarker,locate,DEFAULT_CENTER} from '/assets/map.js';
+import {listen,voiceSupported,voiceAllowed,allowVoice,VOICE_CONSENT,NO_VOICE} from '/assets/voice.js';
+
+// Categories come from /api/catalog/categories (data in the DB). Only the look per icon name lives here.
+const HUE={scissors:'#B5446E',stethoscope:'#0B706F',tooth:'#0E7490',lotus:'#2F7D32',physio:'#6B5BD6',dumbbell:'#C2650A',paw:'#8A5A2B',briefcase:'#1F6FB2',dots:'#566E73'};
+const DAYN=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'];
+const hm=m=>faDigits(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
+const brand=n=>(n.replace(/^(سالن|آرایشگاه|کلینیک|مطب|استودیو|مرکز|خانه)\s+(زیبایی\s+)?/,'')||n).trim();
+const short=p=>!p?'رزرو':p<1e6?fa(Math.round(p/1000))+' هزار':fa(Math.round(p/1e5)/10)+' میلیون';
+const km=d=>d==null?'':d<1?fa(Math.max(50,Math.round(d*1000/50)*50))+' متر':fa(d)+' کیلومتر';
+const rate=r=>!r||!r.count?null:r.average!=null?h('span',{class:'rt','aria-label':'امتیاز '+avg1(r.average)+' از ۵، '+fa(r.count)+' نظر'},'★ '+avg1(r.average),h('small',{},' ('+fa(r.count)+')')):h('span',{class:'rt new'},'جدید');
+const openTxt=o=>o.open?['باز است',`تا ${hm(o.until)}`]:o.next?['بسته',`باز می‌شود ${o.next.inDays===0?'امروز':o.next.inDays===1?'فردا':DAYN[o.next.weekday]} ${hm(o.next.start)}`]:['بسته',''];
+
+const params=new URLSearchParams(location.search);
+const SORTS=['relevance','distance','price','rating'];
+const S={q:params.get('q')||'',cat:(params.get('cat')||'').slice(0,60),sort:SORTS.includes(params.get('sort'))?params.get('sort'):'relevance',f:null,center:null,bbox:null,matched:[],
+ city:params.get('city')||'',date:params.get('date')||'',from:params.get('from')||'',to:params.get('to')||'',und:null,ask:null}; // und = what the last sentence was understood as; ask = its open question
+const EXTRA=['city','date','from','to']; // set by a sentence («فردا عصر در لامرد»), kept in the link
+$('#sort').value=S.sort;$('#sort').onchange=()=>{S.sort=$('#sort').value;load()};
+const slotTxt=s=>'نوبت خالی: '+(s.inDays===0?'امروز':s.inDays===1?'فردا':DAYN[new Date(s.date+'T00:00:00Z').getUTCDay()])+' '+faDigits(s.time); // cat = slug sent to the API (the server checks it); f = the filter it resolved
+const MAIN=new Map(); // main category slug -> node from the tree
+const hueOf=main=>HUE[MAIN.get(main)?.icon]||'#0B706F';
+const catName=b=>b.primaryCategory?.name||'';
+let M=null,map=null,layer=null,meMarker=null,markers=new Map(),userMoved=false,req=0,last=null;
+$('#q').value=S.q;
+
+// Category cards: an illustrated cover per type (no stock photos), the same layout as photo cards.
+const ICON={scissors:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>',
+ stethoscope:'<path d="M5 3H4v6a5 5 0 0 0 10 0V3h-1"/><path d="M9 14v1.5a5.5 5.5 0 0 0 11 0V13"/><circle cx="20" cy="11" r="2"/>',
+ tooth:'<path d="M7.5 3.5C5 3.5 3.5 5.5 3.5 8c0 3 1.5 4.5 2 7 .5 3 1.1 6 2.7 6 1.5 0 1.6-4.2 3.8-4.2s2.3 4.2 3.8 4.2c1.6 0 2.2-3 2.7-6 .5-2.5 2-4 2-7 0-2.5-1.5-4.5-4-4.5-1.8 0-2.7 1-4.5 1s-2.7-1-4.5-1z"/>',
+ lotus:'<path d="M12 20c-4 0-8-2.5-9-7 3 0 6 1.5 9 4.5 3-3 6-4.5 9-4.5-1 4.5-5 7-9 7z"/><path d="M12 17.5C9.5 15 9 11 12 5c3 6 2.5 10 0 12.5z"/>',
+ physio:'<circle cx="12" cy="4.5" r="2"/><path d="M12 7.5V14M12 9.5 7 7.5M12 9.5l5 2.5M12 14l-3.5 6.5M12 14l3.5 6.5"/>',
+ dumbbell:'<path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/>',
+ paw:'<circle cx="6.5" cy="10" r="1.8"/><circle cx="10" cy="5.5" r="1.8"/><circle cx="14.5" cy="5.5" r="1.8"/><circle cx="18" cy="10" r="1.8"/><path d="M7.5 17.5c0-3 2.2-6 4.5-6s4.5 3 4.5 6c0 2-1.5 2.5-2.8 2.5-.9 0-1.2-.6-1.7-.6s-.8.6-1.7.6c-1.3 0-2.8-.5-2.8-2.5z"/>',
+ briefcase:'<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 5v2M3 12.5h18"/>',
+ dots:'<circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/>'};
+const icon=k=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.6');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.innerHTML=ICON[k]||ICON.dots;return s}; // ICON is our own constant markup; the API only picks a key
+const count=n=>n?fa(n)+' مجموعه':'به‌زودی';
+const tile=c=>h('button',{class:'ct',type:'button','data-k':c.slug,'aria-pressed':'false',onclick:()=>pick(c.slug)},h('span',{class:'ph',style:`--hue:${hueOf(c.slug)}`},icon(c.icon)),h('span',{class:'lb'},c.name,h('small',{},count(c.businessCount))));
+(async()=>{ // the page works without categories (search and map still do)
+ try{const t=await api('/api/catalog/categories?lang=fa');for(const c of t.categories)MAIN.set(c.slug,c);
+  const cs=t.categories;if(!cs.length)return;
+  $('#cg-pop').replaceChildren(...cs.slice(0,4).map(tile));$('#sec-pop').hidden=false;
+  if(cs.length>4){$('#cg-oth').replaceChildren(...cs.slice(4).map(tile));$('#sec-oth').hidden=false}
+  markCats();if(last){render(last);drawMarkers(last,false)}}catch{}})(); // re-render: card colours depend on the tree
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+// Main card: show that whole category; pressing the shown main category again clears it.
+async function pick(k){S.cat=S.f?.slug===k?'':k;S.und=null;S.ask=null;await load();$('#split').scrollIntoView({behavior:calm.matches?'auto':'smooth',block:'start'})} // after the list has its final height
+function markCats(){
+ document.querySelectorAll('.ct').forEach(c=>c.setAttribute('aria-pressed',String(c.dataset.k===S.f?.main)));
+ // Subcategory chips under the results header, only those with businesses (plus the selected one), when there is a choice.
+ const m=S.f&&MAIN.get(S.f.main),kids=m?m.children.filter(c=>c.businessCount||c.slug===S.f.slug):[];
+ const chip=(slug,label)=>h('button',{class:'chip',type:'button','aria-pressed':String(S.f?.slug===slug),onclick:()=>{S.cat=slug;load()}},label);
+ $('#chips').hidden=kids.length<2;
+ $('#chips').replaceChildren(...(kids.length<2?[]:[chip(m.slug,'همهٔ '+m.name),...kids.map(c=>chip(c.slug,c.name))]))}
+$('#clr').onclick=()=>reset();
+$('#sf').onsubmit=e=>{e.preventDefault();const t=$('#q').value.trim();if(t)smart(t);else reset()};
+
+// ---------- smart search (phase 5): a sentence → search parameters + at most one short question ----------
+// The sentence goes to /api/search/understand (rule-based on the server, nothing stored). If that fails, it is searched as plain text.
+async function smart(text,lang){
+ for(const k of EXTRA)S[k]='';S.cat='';S.und=null;S.ask=null;
+ let u=null;
+ try{u=await api('/api/search/understand',{method:'POST',body:{text,...(lang?{lang}:{}),near:!!S.center}})}catch{}
+ if(!u){S.q=text;return load()}
+ const s=u.search;S.und=u;S.ask=u.clarify;S.q=s.q;S.cat=s.category;for(const k of EXTRA)S[k]=s[k]||'';
+ if(s.city){S.center=null;S.bbox=null;meMarker?.remove()} // «در لامرد» replaces «نزدیک من»
+ if(s.near&&!S.center)return nearMe(); // «نزدیکم» / «near me»: the same permission prompt as the button
+ return load({fit:true})}
+function answer(o){
+ S.ask=null;const v=o.set||{};
+ if(v.q){S.q=v.q;S.cat=''}if(v.category){S.cat=v.category;S.q=''}if(v.city){S.city=v.city;S.center=null;S.bbox=null}
+ if(v.near)return nearMe();
+ if(v.q||v.category||v.city)return load({fit:true});
+ if(last)render(last)} // «همه‌جا»: just close the question
+const DAYF=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'numeric',month:'long',timeZone:'UTC'});
+function dayTxt(d){
+ const t=new Date(),today=Date.UTC(t.getFullYear(),t.getMonth(),t.getDate()),n=Math.round((Date.parse(d+'T00:00:00Z')-today)/864e5);
+ return n===0?'امروز':n===1?'فردا':n===2?'پس‌فردا':DAYN[new Date(d+'T00:00:00Z').getUTCDay()]+' '+DAYF.format(new Date(d+'T12:00:00Z'))}
+const timeTxt=()=>S.from&&S.to==='24:00'?`بعد از ${faDigits(S.from)}`:S.from&&S.to?`ساعت ${faDigits(S.from)} تا ${faDigits(S.to)}`:S.from?`بعد از ${faDigits(S.from)}`:`قبل از ${faDigits(S.to)}`;
+/** «فهمیدم: ایمپلنت دندان · فردا · بعد از ۱۷:۰۰ · لامرد» with × on each removable part, then the open question with its options. */
+function renderUnd(){
+ const box=$('#und'),u=S.und?.understood,tags=[];
+ const tag=(label,drop)=>h('span',{class:'tag'},label,drop?h('button',{type:'button','aria-label':'حذف '+label,onclick:drop},'×'):null);
+ const again=()=>load();
+ if(u?.service)tags.push(tag(u.service.name));else if(S.f)tags.push(tag(S.f.name));
+ if(S.date)tags.push(tag(dayTxt(S.date),()=>{S.date='';again()}));
+ if(S.from||S.to)tags.push(tag(timeTxt(),()=>{S.from=S.to='';again()}));
+ if(S.city)tags.push(tag(S.city,()=>{S.city='';again()}));
+ if(S.center&&S.und)tags.push(tag('نزدیک من'));
+ const ask=S.ask&&!(S.ask.field==='location'&&(S.center||S.city||S.bbox))?S.ask:null; // already answered by the map or a city
+ box.hidden=!(S.und&&tags.length)&&!ask;
+ box.replaceChildren(...(tags.length&&S.und?[h('div',{class:'uk'},h('span',{},'جست‌وجو برای:'),...tags)]:[]),
+  ...(ask?[h('div',{class:'cq',role:'group','aria-label':ask.question},h('b',{},ask.question),...ask.options.map(o=>h('button',{class:'chip',type:'button',onclick:()=>answer(o)},o.label)))]:[]))}
+
+// ---------- voice: the browser turns speech into text; the box shows it; then it is searched like a typed sentence ----------
+const VLANG='ny-voice-lang';let vlang=localStorage.getItem(VLANG)==='en'?'en':'fa',rec=null,hearing=false;
+const vbar=$('#vbar'),vs=$('#vs'),vl=$('#vl'),mic=$('#mic');
+const say=t=>{vbar.hidden=false;vs.textContent=t};
+const vlLabel=()=>{vl.textContent=vlang==='fa'?'گفتار به انگلیسی (English)':'گفتار به فارسی';vl.setAttribute('aria-label','زبان گفتار: '+(vlang==='fa'?'فارسی':'انگلیسی')+'؛ تغییر')};
+vlLabel();vl.onclick=()=>{vlang=vlang==='fa'?'en':'fa';localStorage.setItem(VLANG,vlang);vlLabel();say(vlang==='en'?'Speak in English, e.g. «dentist near me tomorrow».':'به فارسی بگویید؛ مثلاً «فردا عصر مانیکور نزدیک من».')};
+function setHearing(on){hearing=on;mic.setAttribute('aria-pressed',String(on));mic.setAttribute('aria-label',on?'توقف شنیدن':'جست‌وجوی صوتی')}
+mic.onclick=()=>{
+ if(hearing)return rec?.stop();
+ if(!voiceSupported())return say(NO_VOICE);
+ if(!voiceAllowed()){$('#vtxt').textContent=VOICE_CONSENT;$('#vcon').hidden=false;return $('#vok').focus()}
+ hear()};
+$('#vok').onclick=()=>{allowVoice();$('#vcon').hidden=true;hear()};
+$('#vno').onclick=()=>{$('#vcon').hidden=true;say('باشه؛ می‌توانید بنویسید.');$('#q').focus()};
+function hear(){
+ rec=listen({lang:vlang==='en'?'en-US':'fa-IR',
+  onStart:()=>{setHearing(true);say(vlang==='en'?'Listening… e.g. «dentist near me tomorrow».':'گوش می‌دهم… مثلاً «فردا عصر مانیکور نزدیک من».')},
+  onText:t=>{$('#q').value=t},
+  onError:m=>say(m),
+  onEnd:(t,failed)=>{setHearing(false);if(t){say(`جست‌وجو برای «${t}» — اگر درست نشنیدم، متن را در کادر اصلاح کنید.`);smart(t,vlang)}else if(!failed)say('صدایی شنیده نشد؛ دوباره امتحان کنید.')}})}
+
+async function load({fit=false}={}){
+ const id=++req,p=new URLSearchParams();
+ if(S.q)p.set('q',S.q);if(S.cat)p.set('category',S.cat);p.set('sort',S.sort);p.set('pageSize','50');for(const k of EXTRA)if(S[k])p.set(k,S[k]);
+ if(S.center){p.set('lat',S.center[0].toFixed(3));p.set('lng',S.center[1].toFixed(3))} // ~100 m is enough; finer position never leaves the device
+ if(S.bbox)p.set('bbox',S.bbox.map(n=>n.toFixed(5)).join(','));
+ const u=new URLSearchParams();if(S.q)u.set('q',S.q);if(S.cat)u.set('cat',S.cat);if(S.sort!=='relevance')u.set('sort',S.sort);for(const k of EXTRA)if(S[k])u.set(k,S[k]);
+ history.replaceState(null,'',location.pathname+(u.toString()?'?'+u:''));
+ $('#rh').textContent='در حال جست‌وجو…';$('#list').replaceChildren(h('div',{class:'grid'},...Array.from({length:6},()=>h('div',{class:'skel'}))));
+ try{const r=await api('/api/search?'+p);if(id!==req)return;last=r;S.matched=r.query?.matched||[]; // search v2: synonyms + ranking
+  S.f=r.filter?.category||null;S.cat=S.f?.slug||'';markCats(); // an old link (?cat=hair) becomes the current slug
+  if(S.cat!==(u.get('cat')||'')){if(S.cat)u.set('cat',S.cat);else u.delete('cat');history.replaceState(null,'',location.pathname+(u.toString()?'?'+u:''))}
+  render(r);drawMarkers(r,fit||(!S.center&&!S.bbox))}
+ catch(e){if(id!==req)return;
+  if(e.code==='bad_query'&&S.cat){S.cat='';return load({fit})} // a category that no longer exists: show everything instead
+  if(e.code==='bad_query'&&EXTRA.some(k=>S[k])){for(const k of EXTRA)S[k]='';return load({fit})} // a broken link (?date=…): drop the extras
+  $('#rh').textContent='جست‌وجو انجام نشد';$('#list').replaceChildren(h('p',{class:'msg err'},'اتصال برقرار نشد؛ دوباره امتحان کنید.'))}}
+
+function render(r){
+ const n=r.results.length,filtered=S.q||S.cat||S.bbox||S.center||EXTRA.some(k=>S[k]);
+ renderUnd();
+ const where=S.bbox?' در این محدوده':S.center?' نزدیک شما':'';
+ $('#rh').textContent=n?`${fa(r.total)} مجموعه${where}`:'نتیجه‌ای نیست';
+ // show what the text was understood as, e.g. «کاشت دندان» → ایمپلنت دندان
+ const also=S.q?S.matched.map(m=>m.name).filter(n=>n!==S.q).slice(0,2):[];
+ $('#rs').textContent=S.und?'':[S.f?.name,S.q&&`«${S.q}»`+(also.length?` (${also.join('، ')})`:''),S.city,S.date&&dayTxt(S.date)].filter(Boolean).join(' · '); // a sentence shows its own summary in #und
+ $('#clr').hidden=!(S.q||S.cat||S.bbox||EXTRA.some(k=>S[k]));
+ $('#note').hidden=r.total<=n;$('#note').textContent=`${fa(n)} مورد ${S.center?'نزدیک‌تر':'اول'} نمایش داده شده؛ برای دقیق‌تر شدن، نقشه را بزرگ‌تر کنید یا فیلتر بگذارید.`;
+ const onlyCat=S.f&&!S.q&&!S.bbox&&!S.center;
+ if(!n){$('#list').replaceChildren(h('div',{class:'card empty-st'},...(onlyCat?[h('h2',{},`هنوز مجموعه‌ای در «${S.f.name}» روی نوبت‌یار نیست`),h('p',{},'به‌زودی اضافه می‌شود. تا آن موقع دسته‌های دیگر را ببینید.'),h('button',{class:'btn',type:'button',onclick:reset},'نمایش همهٔ مجموعه‌ها')]
+  :filtered?[h('h2',{},'در این جست‌وجو مجموعه‌ای پیدا نشد'),h('p',{},'فیلترها را بردارید یا نقشه را جابه‌جا کنید.'),h('button',{class:'btn',type:'button',onclick:reset},'پاک کردن فیلترها')]
+  :[h('h2',{},'هنوز مجموعه‌ای روی نقشهٔ نوبت‌یار نیست'),h('p',{},'صاحب سالن یا کلینیک هستید؟ از پنل، موقعیت مجموعه را ثبت کنید تا مشتری‌های نزدیک شما را پیدا کنند.'),h('a',{class:'btn',href:'/panel'},'ورود به پنل')])));return}
+ $('#list').replaceChildren(h('div',{class:'grid'},...r.results.map(card)))}
+
+function card(b){
+ const [st,stt]=openTxt(b.openNow);
+ const a=h('a',{class:'biz',href:'/book/'+encodeURIComponent(b.slug),'data-slug':b.slug,style:`--hue:${hueOf(b.primaryCategory?.main)}`,'aria-label':`${b.name}، ${catName(b)} ${b.city||''}`+(b.rating?.average!=null?`، امتیاز ${avg1(b.rating.average)} از ۵ با ${fa(b.rating.count)} نظر`:'')},
+  h('div',{class:'cv'+(b.cover?' ph':'')},b.cover?h('img',{src:b.cover.src,srcset:b.cover.srcset,sizes:'(max-width:560px) 100vw, 360px',width:String(b.cover.width),height:String(b.cover.height),alt:'',loading:'lazy',decoding:'async'})
+   :h('b',{'aria-hidden':'true'},[...brand(b.name)][0]||'؟'),h('span',{class:'st'+(b.openNow.open?' open':'')},h('i'),st+(stt?' · '+stt:'')),b.distanceKm!=null?h('span',{class:'km'},km(b.distanceKm)):null),
+  h('div',{class:'bi'},h('div',{class:'n'},h('span',{},b.name),rate(b.rating)),
+   h('div',{class:'m'},[catName(b),b.city,b.address].filter(Boolean).join(' · ')||'رزرو آنلاین'),
+   b.matchedServices?.length?h('div',{class:'sv'},...b.matchedServices.flatMap((s,i)=>[i?'، ':'',h('b',{},s.name),s.price?' '+short(s.price):'']))
+    :b.services.length?h('div',{class:'sv'},b.services.join('، ')+(b.serviceCount>3?` و ${fa(b.serviceCount-3)} خدمت دیگر`:'')):null,
+   b.nextSlot?h('div',{class:'ns'},slotTxt(b.nextSlot)):null,
+   b.minPrice?h('div',{class:'pr'},'از ',h('b',{},toman(b.minPrice))):null));
+ a.onmouseenter=a.onfocus=()=>hl(b.slug,false);a.onmouseleave=a.onblur=()=>hl(null,false);
+ return a}
+
+function reset(){S.q='';S.cat='';S.bbox=null;for(const k of EXTRA)S[k]='';S.und=null;S.ask=null;$('#q').value='';$('#here').hidden=true;load({fit:true})}
+
+function hl(slug,scroll){
+ for(const [s,{node,m}] of markers){const on=s===slug;node.classList.toggle('on',on);m.setZIndexOffset(on?1000:0)}
+ document.querySelectorAll('.biz').forEach(c=>c.classList.toggle('on',c.dataset.slug===slug));
+ if(scroll&&slug&&!document.body.classList.contains('mapview'))document.querySelector(`.biz[data-slug="${CSS.escape(slug)}"]`)?.scrollIntoView({behavior:'smooth',block:'nearest'})}
+
+function drawMarkers(r,fit){
+ if(!map)return;layer.clearLayers();markers.clear();
+ for(const b of r.results){
+  const node=h('span',{class:'pin',role:'button','aria-label':b.name},short(b.minPrice));
+  const m=nodeMarker(M.L,[b.lat,b.lng],node,{keyboard:false,title:b.name});
+  const pop=h('div',{class:'pop'},h('b',{},b.name),h('small',{},[b.rating?.average!=null&&'★ '+avg1(b.rating.average)+' ('+fa(b.rating.count)+')',catName(b),b.distanceKm!=null&&km(b.distanceKm)].filter(Boolean).join(' · ')),
+   b.minPrice?h('small',{},'از '+toman(b.minPrice)):null,h('a',{href:'/book/'+encodeURIComponent(b.slug)},'رزرو نوبت ←'));
+  m.bindPopup(pop,{closeButton:false,offset:[0,-12],autoPanPadding:[30,30]});
+  m.on('click',()=>hl(b.slug,true));m.on('popupclose',()=>hl(null,false));
+  m.addTo(layer);markers.set(b.slug,{node,m})}
+ if(fit)fitTo(r)}
+let fitPending=null;
+function fitTo(r){
+ if(!map.getSize().x){fitPending=r;return} // map hidden (mobile list view): fit when it is first shown
+ fitPending=null;
+ if(r.results.length){let pts=r.results.map(b=>[b.lat,b.lng]);
+  if(S.center)pts.push(S.center);
+  else{// no location yet: frame the main cluster (around the median point), not the whole country
+   const med=i=>pts.map(p=>p[i]).sort((a,b)=>a-b)[pts.length>>1],c=[med(0),med(1)];
+   const near=pts.filter(p=>Math.hypot(p[0]-c[0],(p[1]-c[1])*Math.cos(c[0]*Math.PI/180))*111<60);if(near.length)pts=near}
+  if(pts.length===1)map.setView(pts[0],14);else map.fitBounds(pts,{padding:[50,50],maxZoom:15})}}
+
+// map: optional enhancement — the list works without it
+(async()=>{
+ try{M=await loadMap();map=M.create($('#map'),{center:DEFAULT_CENTER,zoom:11});layer=M.L.layerGroup().addTo(map);$('#mapmsg').remove();
+  const el=$('#map');for(const ev of ['pointerdown','wheel','keydown'])el.addEventListener(ev,()=>{userMoved=true},{passive:true});
+  map.on('moveend',()=>{if(userMoved){$('#here').hidden=false;userMoved=false}});
+  if(last)drawMarkers(last,!S.center&&!S.bbox)}
+ catch{$('#split').classList.add('nomap');document.body.classList.remove('mapview');
+  $('#note').hidden=false;$('#note').textContent='نقشه در دسترس نیست؛ نتایج به‌صورت فهرست نمایش داده می‌شود.'}})();
+
+$('#here').onclick=()=>{const b=map.getBounds();S.bbox=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()];$('#here').hidden=true;load()};
+$('#near').onclick=()=>nearMe();
+async function nearMe(){const btn=$('#near');btn.disabled=true;
+ try{const c=await locate();S.center=c;S.bbox=null;S.city='';$('#here').hidden=true;
+  if(map){meMarker?.remove();meMarker=nodeMarker(M.L,c,h('span',{class:'me-dot','aria-label':'موقعیت شما'}),{interactive:false}).addTo(map);map.setView(c,13)}
+  await load({fit:true})}
+ catch{await load({fit:true}); // still show results (everywhere), then explain
+  $('#note').hidden=false;$('#note').textContent='به موقعیت مکانی دسترسی داده نشد؛ می‌توانید نقشه را جابه‌جا کنید و «جست‌وجو در این محدوده» را بزنید.'}
+ finally{btn.disabled=false}}
+if('IntersectionObserver' in window){new IntersectionObserver(([e])=>document.body.classList.toggle('res-view',e.isIntersecting)).observe($('#split'))}else document.body.classList.add('res-view');
+$('#tg').onclick=()=>{const on=document.body.classList.toggle('mapview');$('#tg').textContent=on?'نمایش فهرست':'نمایش نقشه';$('#tg').setAttribute('aria-pressed',String(on));if(map)setTimeout(()=>{map.invalidateSize();if(on&&fitPending)fitTo(fitPending)},60)};
+load();
+</script></body></html>

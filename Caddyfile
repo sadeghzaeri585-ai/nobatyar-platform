@@ -1,0 +1,11 @@
+# Caddy obtains and renews the certificate for $DOMAIN automatically (Let's Encrypt, ZeroSSL as fallback)
+# and redirects http to https. The DNS A record of DOMAIN must point at this server, with ports 80 and 443 open.
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		# Browsers stay on https for a year. Not preloaded and no includeSubDomains, so it is easy to back out.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy app:3000
+}

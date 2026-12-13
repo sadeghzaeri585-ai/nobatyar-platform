@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>رزرو نوبت</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap">
+<link rel="stylesheet" href="/assets/shared.css">
+<style>
+.w.bk{max-width:1120px;padding-bottom:120px}
+.hero{position:relative;border-radius:28px;overflow:hidden;background:var(--surf);border:1px solid var(--line);box-shadow:var(--sh1);margin-bottom:20px}
+.cover{height:150px;background:radial-gradient(120% 140% at 85% 0%,color-mix(in srgb,var(--pop) 55%,transparent),transparent 55%),radial-gradient(90% 120% at 10% 100%,color-mix(in srgb,var(--acc) 70%,transparent),transparent 60%),linear-gradient(135deg,var(--deep),color-mix(in srgb,var(--acc) 60%,var(--deep)))}
+.cover::after{content:"";position:absolute;inset:0 0 auto;height:150px;background-image:radial-gradient(rgba(255,255,255,.14) 1px,transparent 1.5px);background-size:18px 18px;mask-image:linear-gradient(180deg,#000,transparent)}
+.cover.has{position:relative;height:clamp(160px,32vw,300px)}.cover.has::after{display:none}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.av.ph{background:var(--soft);overflow:hidden}.av.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.gal a{display:block;border-radius:14px;overflow:hidden;background:var(--soft)}
+.gal img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;transition:transform .25s var(--ease)}.gal a:hover img{transform:scale(1.03)}
+.hero-in{padding:0 24px 22px;display:grid;grid-template-columns:auto 1fr;gap:6px 18px;align-items:end}
+.mono{width:88px;height:88px;margin-top:-44px;border-radius:24px;display:grid;place-items:center;font-size:2.2rem;font-weight:900;color:#fff;background:linear-gradient(150deg,var(--acc),var(--deep));border:4px solid var(--surf);box-shadow:var(--sh2);position:relative;z-index:1}
+.hero h1{margin:10px 0 0;font-size:clamp(1.5rem,3.6vw,2.1rem)}
+.meta{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--mute);font-size:.92rem;margin-top:6px}
+.meta b{color:var(--ink);font-weight:600}
+.meta a.rlink{color:inherit;text-decoration:none;border-bottom:1px dashed var(--line)}.meta a.rlink b{color:var(--star)}
+#reviews:focus{outline:0}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-inline-end:6px;vertical-align:1px}
+.dot.on{background:var(--ok)}.dot.off{background:var(--bad)}
+.badges{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:99px;background:var(--soft);font-size:.82rem;font-weight:600}
+.badge svg{width:15px;height:15px;flex:none}
+.acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.acts a{text-decoration:none}
+.bk-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.sec-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.sec-h h2{margin:0;font-size:1.15rem}.sec-h .sub{margin:0;font-size:.84rem}
+.num{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:9px;background:var(--soft);color:var(--acc);font-size:.82rem;font-weight:800;margin-inline-end:8px}
+.done .num{background:var(--acc);color:var(--acc-t)}
+.svc{display:flex;align-items:center;gap:14px;width:100%;text-align:start;padding:14px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;cursor:pointer}
+.svc:last-child{border-bottom:0}
+.svc .t{flex:1;min-width:0}.svc .t b{display:block;font-weight:600}.svc .t small{color:var(--mute);font-size:.84rem}
+.svc .p{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pick{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;flex:none;transition:all .18s var(--ease)}
+.svc:hover .pick{border-color:var(--acc)}
+.pick svg{width:16px;height:16px;grid-area:1/1}.pick svg+svg,.svc[aria-pressed=true] .pick svg:first-child{display:none}.svc[aria-pressed=true] .pick svg+svg{display:block}
+.svc[aria-pressed=true] .pick{background:var(--acc);border-color:var(--acc);color:var(--acc-t)}
+.svc[aria-pressed=true] .t b{color:var(--acc)}
+.pros{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:thin}
+.pro{flex:none;width:96px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border:1.5px solid var(--line);border-radius:18px;background:var(--surf);color:inherit;font:inherit;font-size:.86rem;cursor:pointer;transition:all .18s var(--ease)}
+.pro:hover{border-color:var(--acc)}
+.pro[aria-pressed=true]{border-color:var(--acc);background:var(--soft);font-weight:700;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 16%,transparent)}
+.av{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:1.2rem;color:#fff}
+.av.any{background:var(--soft);color:var(--acc)}
+.days{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scroll-snap-type:x proximity}
+.day{flex:none;scroll-snap-align:start;width:64px;padding:8px 0;border:1.5px solid var(--line);border-radius:16px;background:var(--surf);color:inherit;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;line-height:1.4;transition:all .18s var(--ease)}
+.day small{color:var(--mute);font-size:.74rem}.day b{font-size:1.15rem}
+.day:hover:not(:disabled){border-color:var(--acc)}
+.day[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-t)}.day[aria-pressed=true] small{color:inherit;opacity:.85}
+.day:disabled{opacity:.4;cursor:default;text-decoration:line-through}
+.slot-g{margin-top:12px}.slot-g h3{font-size:.84rem;color:var(--mute);margin:0 0 6px;font-weight:600}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px}
+.slot{min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--surf);color:inherit;font:inherit;font-weight:600;cursor:pointer;font-variant-numeric:tabular-nums;transition:all .18s var(--ease)}
+.slot:hover{border-color:var(--acc)}.slot[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-t)}
+.skel{height:44px;border-radius:12px;background:linear-gradient(90deg,var(--soft),color-mix(in srgb,var(--soft) 40%,var(--surf)),var(--soft));background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.sum{position:sticky;top:16px}
+.sum h2{font-size:1rem;margin:0 0 4px}
+.sum .biz{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.sum .biz .mono{width:44px;height:44px;margin:0;border-radius:14px;border-width:0;font-size:1.1rem;box-shadow:none}
+.sum .biz small{display:block;color:var(--mute);font-size:.8rem;line-height:1.5}
+.line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;font-size:.92rem}
+.line span:first-child{color:var(--mute)}.line span:last-child{font-weight:600;text-align:end}
+.line.tot{border-top:1px solid var(--line);margin-top:6px;padding-top:12px;font-size:1rem}.line.tot span:last-child{font-weight:800}
+.empty-sum{color:var(--mute);font-size:.9rem;margin:8px 0 14px}
+.hrs{width:100%}.hrs td{padding:6px 4px;border:0;font-size:.92rem}.hrs td:last-child{text-align:end;font-variant-numeric:tabular-nums;color:var(--mute)}
+.hrs tr.today td{font-weight:700;color:var(--ink)}
+.team{display:flex;flex-wrap:wrap;gap:14px}.team div{display:flex;align-items:center;gap:8px;font-weight:600}.team .av{width:40px;height:40px;font-size:1rem}
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.mbar{display:none}
+.ok-hero{text-align:center;padding:32px 22px}
+.ok-ic{width:72px;height:72px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.ok-ic svg{width:36px;height:36px}
+.bk-grid>main{min-width:0}
+@media(max-width:900px){.bk-grid{grid-template-columns:minmax(0,1fr)}.sum{display:none}
+ .mbar{display:flex;position:fixed;inset:auto 0 0;z-index:5;align-items:center;justify-content:space-between;gap:12px;padding:12px max(16px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:color-mix(in srgb,var(--surf) 92%,transparent);backdrop-filter:blur(14px);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(14,35,38,.08)}
+ .mbar small{display:block;color:var(--mute);font-size:.78rem;line-height:1.4}.mbar b{font-size:1.02rem}.mbar .btn{min-width:150px}
+ .info-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.hero{border-radius:22px}.cover,.cover::after{height:118px}.hero-in{padding:0 16px 18px;gap:4px 14px}.mono{width:72px;height:72px;margin-top:-36px;font-size:1.8rem;border-radius:20px}}
+</style></head><body>
+<div class="w bk">
+<header class="top"><span class="logo">نوبت‌یار<i></i></span><span class="sub" style="margin:0;font-size:.86rem">رزرو آنلاین</span></header>
+
+<p class="msg err" id="nf" hidden role="alert">این صفحه پیدا نشد.</p>
+<div id="app" hidden>
+<section class="hero" aria-labelledby="bn"><div class="cover"></div>
+ <div class="hero-in"><div class="mono" id="mono" aria-hidden="true"></div><h1 id="bn"></h1>
+  <div class="meta" id="meta"></div><div class="badges" id="badges"></div><div class="acts" id="acts"></div></div></section>
+
+<div class="bk-grid" id="grid">
+<main>
+ <section class="card" id="sec-svc" aria-labelledby="h-svc"><div class="sec-h"><h2 id="h-svc"><span class="num">۱</span>خدمت را انتخاب کنید</h2></div><div id="svc"></div></section>
+ <section class="card" id="sec-pro" hidden aria-labelledby="h-pro"><div class="sec-h"><h2 id="h-pro"><span class="num">۲</span>متخصص</h2><p class="sub">اختیاری</p></div><div class="pros" id="pros" role="group" aria-label="انتخاب متخصص"></div></section>
+ <section class="card" id="sec-time" hidden aria-labelledby="h-time"><div class="sec-h"><h2 id="h-time"><span class="num">۳</span>روز و ساعت</h2><p class="sub" id="month"></p></div>
+  <div class="days" id="days" role="group" aria-label="روز"></div><div id="slots" aria-live="polite"></div></section>
+ <section class="card" id="sec-form" hidden aria-labelledby="h-form"><div class="sec-h"><h2 id="h-form"><span class="num">۴</span>مشخصات شما</h2></div>
+  <form id="f" novalidate><label for="n">نام و نام خانوادگی</label><input id="n" autocomplete="name" required>
+  <label for="p">شمارهٔ موبایل</label><input id="p" class="ltr" inputmode="tel" autocomplete="tel" placeholder="09121234567" required>
+  <p class="sub" id="pnote" style="margin:10px 0 0;font-size:.86rem">تأیید و یادآوری نوبت به همین شماره پیامک می‌شود.</p>
+  <div id="otpbox" hidden><label for="oc">کد تأیید پیامک‌شده</label><input id="oc" class="ltr otp" inputmode="numeric" autocomplete="one-time-code" maxlength="5" placeholder="•••••" aria-describedby="otpnote">
+   <p class="sub" id="otpnote" style="margin:6px 0 0;font-size:.86rem" aria-live="polite"></p>
+   <div class="row" style="gap:14px;margin-top:4px"><button type="button" class="link" id="resend" disabled>ارسال دوباره</button><button type="button" class="link" id="chphone">تغییر شماره</button></div></div>
+  <p class="sub" id="depnote" hidden style="margin:6px 0 0;font-size:.86rem"></p>
+  <p class="msg" id="msg" role="alert"></p><button class="btn" id="go" style="width:100%;margin-top:4px">تأیید و ثبت نوبت</button></form></section>
+ <section class="card" id="sec-gal" hidden aria-labelledby="h-gal"><div class="sec-h"><h2 id="h-gal">عکس‌ها</h2></div><div class="gal" id="gal"></div></section>
+ <section class="card" aria-labelledby="h-about"><div class="info-grid">
+  <div><h2 id="h-about">درباره</h2><p id="about" style="margin:0 0 14px;white-space:pre-line"></p><h2>تیم</h2><div class="team" id="team"></div></div>
+  <div><h2>ساعت کاری</h2><table class="hrs"><tbody id="hrs"></tbody></table></div></div></section>
+ <section class="card" id="reviews" aria-labelledby="h-rv" tabindex="-1"><div class="sec-h"><h2 id="h-rv">نظرات مشتریان</h2>
+  <label class="vh" for="rsort">مرتب‌سازی</label><select id="rsort" hidden style="width:auto;min-height:40px;padding:4px 12px"><option value="recent">جدیدترین</option><option value="high">بیشترین امتیاز</option><option value="low">کمترین امتیاز</option></select></div>
+  <div id="rvsum"></div><div id="rvlist" aria-live="polite"></div><button class="btn g sm" id="rvmore" type="button" hidden style="margin-top:8px">نظرهای بیشتر</button>
+  <p class="sub" style="margin:12px 0 0;font-size:.8rem">فقط مشتریانی که نوبتشان انجام شده، با لینک همان نوبت می‌توانند نظر بدهند.</p></section>
+</main>
+<aside class="card sum" aria-label="خلاصهٔ رزرو"><div class="biz"><div class="mono" id="mono2" aria-hidden="true"></div><div><b id="bn2"></b><small id="addr2"></small></div></div>
+ <div id="sumbody"></div><button class="btn" id="cta" style="width:100%;margin-top:8px" type="button">ادامه</button></aside>
+</div>
+
+<section class="card ok-hero" id="done" hidden aria-live="polite"><div class="ok-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+ <h1>نوبت شما ثبت شد</h1><p class="sub" id="dd" style="margin-bottom:6px"></p><p class="sub" id="dd2"></p>
+ <div class="row" style="justify-content:center"><a class="btn" id="mng">لغو یا تغییر نوبت</a><a class="btn g" id="wa" rel="noopener" target="_blank">پیام در واتساپ</a></div>
+ <p class="sub" style="margin:14px 0 0;font-size:.86rem">این لینک را نگه دارید؛ با همین لینک می‌توانید نوبت را لغو یا جابه‌جا کنید. لینک به‌صورت پیامک هم برایتان ارسال می‌شود.</p></section>
+</div>
+<div class="mbar" id="mbar"><div><small id="mb1">هنوز خدمتی انتخاب نشده</small><b id="mb2"></b></div><button class="btn" id="mcta" type="button">انتخاب خدمت</button></div>
+</div>
+<script type="module">
+import {$,h,api,toman,jalali,todayIn,addDays,faDigits,latinDigits,fa,errText,stars,avg1,jdate,REPORT_REASONS,otpSentNote} from '/assets/shared.js';
+const slug=location.pathname.split('/')[2];
+let biz,services=[],svc=null,pro=null,day=null,slot=null,slotsReq=0;
+const DAYN=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'],WEEK=[6,0,1,2,3,4,5];
+const AVC=['#0B706F','#B5446E','#6B5BD6','#C2650A','#2F7D32','#1F6FB2'];
+const hm=m=>faDigits(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
+const wdOf=ymd=>new Date(ymd+'T00:00:00Z').getUTCDay();
+const init=s=>[...String(s).trim()][0]||'؟';
+// Approved photos only come from the API ({src, srcset, width, height, alt}); no photo → coloured initial.
+const pic=(p,sizes,a={})=>h('img',{src:p.src,srcset:p.srcset,sizes,width:String(p.width),height:String(p.height),alt:p.alt,decoding:'async',...a});
+const av=(name,i,photo)=>photo?h('span',{class:'av ph','aria-hidden':'true'},pic(photo,'56px',{alt:'',loading:'lazy'}))
+ :h('span',{class:'av',style:`background:${AVC[i%AVC.length]}`,'aria-hidden':'true'},init(name));
+const dep=price=>{const p=biz?.depositPercent||0;if(!p||!price)return 0;const a=Math.round(price*p/100/1000)*1000;return a>=1000?a:0};
+const icon=d=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','2');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);s.append(p);return s};
+const I={bolt:'M13 2L4 14h7l-1 8 9-12h-7z',card:'M3 6h18v12H3zM3 10h18',undo:'M9 14L4 9l5-5M4 9h11a5 5 0 010 10h-3',clock:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0'};
+function cutoffText(min){if(!min)return'';return min%60===0?`لغو رایگان تا ${fa(min/60)} ساعت قبل`:`لغو رایگان تا ${fa(min)} دقیقه قبل`}
+function openText(o){if(o.open)return [true,'باز است',`تا ${hm(o.until)}`];if(!o.next)return [false,'بسته',''];
+ const when=o.next.inDays===0?'امروز':o.next.inDays===1?'فردا':DAYN[o.next.weekday];return [false,'بسته',`باز می‌شود ${when} ${hm(o.next.start)}`]}
+
+try{[biz,services]=await Promise.all([api(`/api/b/${slug}/info`),api(`/api/b/${slug}/services`)])}catch{ $('#nf').hidden=false; throw new Error('not found') }
+document.title=`رزرو نوبت — ${biz.name}`;$('#app').hidden=false;
+const brand=biz.name.replace(/^(سالن|آرایشگاه|کلینیک|مطب|استودیو|مرکز|خانه)\s+(زیبایی\s+)?/,'')||biz.name;
+for(const id of ['#mono','#mono2'])$(id).textContent=init(brand);
+$('#bn').textContent=$('#bn2').textContent=biz.name;
+const place=[biz.city,biz.address].filter(Boolean).join('، ');$('#addr2').textContent=place||'رزرو آنلاین';
+const [isOpen,ot1,ot2]=openText(biz.openNow);
+$('#meta').append(h('span',{},h('i',{class:'dot '+(isOpen?'on':'off')}),h('b',{},ot1),ot2?' · '+ot2:''));
+if(place)$('#meta').append(h('span',{},place));
+if(biz.rating.count)$('#meta').append(h('a',{href:'#reviews',class:'rlink',onclick:e=>{e.preventDefault();$('#reviews').scrollIntoView({behavior:'smooth'});$('#reviews').focus({preventScroll:true})}},
+ biz.rating.average!=null?[h('b',{},'★ '+avg1(biz.rating.average)),` · ${fa(biz.rating.count)} نظر`]:`${fa(biz.rating.count)} نظر`));
+const minPrice=Math.min(...services.map(s=>s.price).filter(Boolean));
+if(isFinite(minPrice))$('#meta').append(h('span',{},'از '+toman(minPrice)));
+const badge=(ic,t)=>h('span',{class:'badge'},icon(I[ic]),t);
+$('#badges').append(badge('bolt','رزرو فوری و تأیید پیامکی'));
+if(biz.depositPercent)$('#badges').append(badge('card',`بیعانهٔ آنلاین ${fa(biz.depositPercent)}٪`));
+if(biz.cancelCutoffMin)$('#badges').append(badge('undo',cutoffText(biz.cancelCutoffMin)));
+if(biz.phone)$('#acts').append(h('a',{class:'btn g sm',href:'tel:'+biz.phone},'تماس'));
+if(biz.whatsapp)$('#acts').append(h('a',{class:'btn g sm',href:'https://wa.me/'+biz.whatsapp.replace(/\D/g,''),target:'_blank',rel:'noopener'},'واتساپ'));
+const geo=biz.lat!=null&&biz.lng!=null?`${biz.lat},${biz.lng}`:place;
+if(geo)$('#acts').append(h('a',{class:'btn g sm',href:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(geo),target:'_blank',rel:'noopener'},'مسیریابی'));
+$('#about').textContent=biz.about||'برای رزرو، خدمت و زمان دلخواهتان را انتخاب کنید. تأیید نوبت همان لحظه پیامک می‌شود.';
+$('#team').replaceChildren(...biz.staff.map((s,i)=>h('div',{},av(s.name,i,s.photo),s.name)));
+if(biz.cover){const c=$('.cover');c.classList.add('has');c.append(pic(biz.cover,'(max-width:1100px) 100vw, 1100px',{fetchpriority:'high'}))}
+if(biz.gallery?.length){$('#sec-gal').hidden=false;
+ $('#gal').replaceChildren(...biz.gallery.map(g=>h('a',{href:g.srcset.split(', ').pop().split(' ')[0],target:'_blank',rel:'noopener','aria-label':'عکس بزرگ: '+g.alt},pic(g,'(max-width:560px) 50vw, 220px',{loading:'lazy'}))))}
+const tWd=wdOf(todayIn(biz.timezone));
+$('#hrs').replaceChildren(...WEEK.map(d=>{const iv=biz.hours[d].intervals;return h('tr',{class:d===tWd?'today':''},h('td',{},DAYN[d]),h('td',{},iv.length?iv.map(i=>hm(i.start)+' تا '+hm(i.end)).join('، '):'تعطیل'))}));
+
+// 1. services
+$('#svc').replaceChildren(...services.map(s=>h('button',{class:'svc',type:'button','aria-pressed':'false','data-id':s.id,onclick:()=>pickSvc(s)},
+ h('span',{class:'t'},h('b',{},s.name),h('small',{},`${fa(s.duration_min)} دقیقه`)),h('span',{class:'p'},toman(s.price)),h('span',{class:'pick'},icon('M12 6v12M6 12h12'),icon('M5 12.5l4.5 4.5L19 7.5')))));
+if(!services.length)$('#svc').append(h('p',{class:'empty'},'فعلاً خدمتی برای رزرو آنلاین تعریف نشده است.'));
+function mark(sel,attr,val){document.querySelectorAll(sel).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===String(val))))}
+function pickSvc(s){svc=s;slot=null;mark('.svc','id',s.id);$('#sec-svc').classList.add('done');
+ const pros=biz.staff.filter(p=>p.serviceIds.includes(s.id));if(pro&&!pros.some(p=>p.id===pro))pro=null;
+ $('#pros').replaceChildren(h('button',{class:'pro',type:'button','data-id':'any',onclick:()=>pickPro(null)},h('span',{class:'av any','aria-hidden':'true'},'✦'),'هر متخصص آزاد'),
+  ...pros.map(p=>h('button',{class:'pro',type:'button','data-id':p.id,onclick:()=>pickPro(p.id)},av(p.name,biz.staff.indexOf(p),p.photo),p.name)));
+ mark('.pro','id',pro??'any');$('#sec-pro').hidden=pros.length<2;$('#sec-time').hidden=false;$('#sec-form').hidden=true;
+ buildDays();refresh();if(!day)return;loadSlots()}
+function pickPro(id){pro=id;slot=null;mark('.pro','id',id??'any');$('#sec-form').hidden=true;refresh();loadSlots()}
+function buildDays(){const t=todayIn(biz.timezone),n=Math.min(Math.max(biz.maxDaysAhead||14,7),21),box=$('#days');
+ if(box.children.length)return;
+ for(let i=0;i<n;i++){const d=addDays(t,i),wd=wdOf(d),closed=!biz.hours[wd].intervals.length;
+  const dn=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'numeric',timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'));
+  box.append(h('button',{class:'day',type:'button','data-id':d,'aria-pressed':'false',disabled:closed,'aria-label':jalali(d)+(closed?' — تعطیل':''),onclick:()=>{day=d;slot=null;mark('.day','id',d);$('#sec-form').hidden=true;refresh();loadSlots()}},
+   h('small',{},i===0?'امروز':i===1?'فردا':DAYN[wd]),h('b',{},dn)))}
+ const first=[...box.children].find(b=>!b.disabled);if(first){day=first.dataset.id;mark('.day','id',day)}}
+async function loadSlots(){if(!svc||!day)return;const req=++slotsReq,box=$('#slots');
+ $('#month').textContent=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T00:00:00Z'));
+ box.replaceChildren(h('div',{class:'slots'},...Array.from({length:8},()=>h('div',{class:'skel'}))));
+ try{const r=await api(`/api/b/${slug}/availability?service=${svc.id}&date=${day}${pro?'&staff='+pro:''}`);if(req!==slotsReq)return;
+  if(!r.length){box.replaceChildren(h('p',{class:'empty'},'برای این روز ساعت خالی نیست؛ روز دیگری را امتحان کنید.'));return}
+  const groups=[['صبح',0,720],['ظهر',720,960],['عصر',960,1440]];box.replaceChildren();
+  for(const [g,a,z] of groups){const items=r.filter(s=>{const [hh,mm]=s.time.split(':').map(Number),m=hh*60+mm;return m>=a&&m<z});if(!items.length)continue;
+   box.append(h('div',{class:'slot-g'},h('h3',{},g),h('div',{class:'slots'},...items.map(s=>h('button',{class:'slot',type:'button','data-id':s.start,'aria-pressed':String(slot?.start===s.start),onclick:()=>pickSlot(s)},faDigits(s.time))))))}}
+ catch(e){if(req===slotsReq)box.replaceChildren(h('p',{class:'msg err'},errText(e)))}}
+function pickSlot(s){slot=s;mark('.slot','id',s.start);$('#sec-time').classList.add('done');$('#sec-form').hidden=false;refresh();
+ if(matchMedia('(max-width:900px)').matches)$('#sec-form').scrollIntoView({behavior:'smooth',block:'start'})}
+function refresh(){const b=$('#sumbody');b.replaceChildren();
+ const proName=pro?biz.staff.find(p=>p.id===pro)?.name:'هر متخصص آزاد';
+ if(!svc){b.append(h('p',{class:'empty-sum'},'یک خدمت انتخاب کنید تا خلاصهٔ رزرو اینجا نمایش داده شود.'))}
+ else{const L=(k,v)=>h('div',{class:'line'},h('span',{},k),h('span',{},v));
+  b.append(L('خدمت',svc.name),L('مدت',fa(svc.duration_min)+' دقیقه'),L('متخصص',proName));
+  if(day)b.append(L('روز',jalali(day)));if(slot)b.append(L('ساعت',faDigits(slot.time)));
+  b.append(h('div',{class:'line tot'},h('span',{},'مبلغ'),h('span',{},toman(svc.price))));
+  const d=dep(svc.price);if(d)b.append(L('بیعانهٔ آنلاین الان',toman(d)));
+  $('#depnote').hidden=!d;if(d)$('#depnote').textContent=`برای قطعی شدن نوبت، ${toman(d)} بیعانه در درگاه پرداخت می‌شود و از مبلغ کل کم می‌شود.`}
+ const [label]=stage();$('#cta').textContent=$('#mcta').textContent=label;
+ $('#mb1').textContent=svc?svc.name+(slot?' · '+faDigits(slot.time):''):'هنوز خدمتی انتخاب نشده';$('#mb2').textContent=svc?toman(svc.price):''}
+function stage(){if(!svc)return['انتخاب خدمت','#sec-svc'];if(!slot)return['انتخاب ساعت','#sec-time'];return[$('#go').textContent,'#sec-form']}
+function next(){const [,sec]=stage();if(sec==='#sec-form'&&$('#n').value.trim()&&$('#p').value.trim())return $('#f').requestSubmit();
+ $(sec).scrollIntoView({behavior:'smooth',block:'start'});if(sec==='#sec-form')setTimeout(()=>$('#n').focus({preventScroll:true}),350)}
+$('#cta').onclick=$('#mcta').onclick=next;refresh();
+
+// reviews (read-only here; customers write them from their booking link)
+let rvCursor='0';
+async function loadReviews(reset){
+ if(reset){rvCursor='0';$('#rvlist').replaceChildren()}
+ try{const r=await api(`/api/b/${slug}/reviews?sort=${$('#rsort').value}&cursor=${rvCursor}`);rvCursor=r.nextCursor;
+  if(reset)renderSummary(r.summary);
+  $('#rvlist').append(...r.reviews.map(reviewItem));$('#rvmore').hidden=!r.nextCursor}
+ catch{$('#rvsum').replaceChildren(h('p',{class:'empty'},'نظرها بارگذاری نشد.'))}}
+function renderSummary(s){
+ $('#rsort').hidden=s.count<2;
+ if(!s.count){$('#rvsum').replaceChildren(h('p',{class:'empty'},'هنوز نظری ثبت نشده است.'));return}
+ if(s.average==null){$('#rvsum').replaceChildren(h('p',{class:'sub',style:'margin:0'},`${fa(s.count)} نظر · میانگین امتیاز از سومین نظر نمایش داده می‌شود.`));return}
+ const max=Math.max(...Object.values(s.distribution),1);
+ $('#rvsum').replaceChildren(h('div',{class:'rv-sum'},
+  h('div',{class:'rv-big'},h('b',{},avg1(s.average)),stars(s.average),h('small',{},`از ${fa(s.count)} نظر`)),
+  h('div',{class:'rv-bars','aria-label':'توزیع امتیازها'},...[5,4,3,2,1].map(n=>h('div',{class:'rv-bar'},h('span',{},fa(n)+'★'),h('span',{},h('i',{style:`width:${s.distribution[n]/max*100}%`})),h('span',{},fa(s.distribution[n])))))))}
+function reviewItem(r){
+ const rep=h('details',{},h('summary',{},'گزارش این نظر'));
+ const sel=h('select',{'aria-label':'دلیل گزارش'},...REPORT_REASONS.map(([k,t])=>h('option',{value:k},t))),out=h('span',{class:'sub',style:'margin:0;font-size:.8rem'});
+ rep.append(h('div',{class:'row'},sel,h('button',{class:'btn g sm',type:'button',onclick:async e=>{const b=e.currentTarget;b.disabled=true;
+  try{await api(`/api/reviews/${r.id}/report`,{method:'POST',body:{reason:sel.value}});out.textContent='گزارش شما ثبت شد؛ ممنون.'}catch(err){out.textContent=errText(err);b.disabled=false}}},'ارسال'),out));
+ return h('article',{class:'rv'},
+  h('div',{class:'rv-h'},h('span',{class:'rv-av','aria-hidden':'true'},[...r.displayName][0]||'؟'),
+   h('span',{class:'who'},h('b',{},r.displayName),h('small',{},[r.service,jdate(r.createdMs),r.edited&&'ویرایش‌شده'].filter(Boolean).join(' · '))),stars(r.rating)),
+  h('div',{class:'rv-tools'},r.ownerBooked?h('span',{class:'vb own',title:'این نوبت را خود مجموعه ثبت کرده است'},'رزرو از طریق مجموعه'):h('span',{class:'vb'},'✓ مشتری واقعی')),
+  r.body?h('p',{class:'tx'},r.body):null,
+  r.reply?h('div',{class:'rv-reply'},h('b',{},'پاسخ '+biz.name),r.reply.body):null,rep)}
+$('#rsort').onchange=()=>loadReviews(true);$('#rvmore').onclick=()=>loadReviews(false);
+loadReviews(true).then(()=>{if(location.hash==='#reviews')$('#reviews').scrollIntoView()});
+// Phone verification by SMS code (when the server requires it). The proof is kept only in memory and only for that number.
+const normP=s=>latinDigits(s).replace(/[^\d+]/g,'');
+let otpFor=null,proof=null,resendT=null;
+const lock=v=>{$('#go').disabled=$('#cta').disabled=$('#mcta').disabled=v};
+const setGo=t=>{$('#go').textContent=t;if(slot)$('#cta').textContent=$('#mcta').textContent=t};
+function otpReset(){otpFor=null;$('#otpbox').hidden=true;$('#oc').value='';setGo('تأیید و ثبت نوبت');clearInterval(resendT)}
+function countdown(sec){clearInterval(resendT);const b=$('#resend');b.disabled=true;let s=sec;const tick=()=>{b.textContent=s>0?`ارسال دوباره (${fa(s)})`:'ارسال دوباره';b.disabled=s>0;s--;if(s<-1)clearInterval(resendT)};tick();resendT=setInterval(tick,1000)}
+async function sendCode(){const msg=$('#msg');msg.className='msg';msg.textContent='';
+ const phone=$('#p').value;if(!normP(phone)){msg.className='msg err';msg.textContent='شمارهٔ موبایل را وارد کنید.';$('#p').focus();return false}
+ try{const r=await api('/api/otp/request',{method:'POST',body:{phone,purpose:'booking'}});otpFor=normP(phone);
+  $('#otpbox').hidden=false;$('#otpnote').textContent=otpSentNote(r,phone);
+  setGo('تأیید کد و ثبت نوبت');countdown(r.resendSec);$('#oc').focus();webOtp();return true}
+ catch(e){msg.className='msg err';msg.textContent=e.code==='otp_cooldown'?`کمی صبر کنید؛ ${fa(e.retryAfterSec||60)} ثانیهٔ دیگر دوباره کد بخواهید.`:errText(e);if(e.code==='otp_cooldown'){otpFor=normP(phone);$('#otpbox').hidden=false;countdown(e.retryAfterSec||60)}return false}}
+// Android Chrome can read the code from the SMS when the message ends with "@host #code" (sent on https only).
+function webOtp(){if(!('OTPCredential' in window))return;const ac=new AbortController();setTimeout(()=>ac.abort(),120000);
+ navigator.credentials.get({otp:{transport:['sms']},signal:ac.signal}).then(c=>{if(c?.code&&!$('#otpbox').hidden){$('#oc').value=c.code;$('#f').requestSubmit()}}).catch(()=>{})}
+$('#p').addEventListener('input',()=>{if(otpFor&&normP($('#p').value)!==otpFor)otpReset()});
+$('#resend').onclick=()=>sendCode();$('#chphone').onclick=()=>{otpReset();$('#p').focus()};
+$('#f').onsubmit=async ev=>{ev.preventDefault();const msg=$('#msg');msg.className='msg';msg.textContent='';
+ if(!slot){msg.className='msg err';msg.textContent='ساعت را انتخاب کنید.';return}
+ if(!$('#n').value.trim()){msg.className='msg err';msg.textContent='نام را وارد کنید.';$('#n').focus();return}
+ lock(true);
+ if(biz.otpRequired&&!(proof&&proof.phone===normP($('#p').value)&&proof.exp>Date.now())){
+  if(otpFor!==normP($('#p').value)){await sendCode();lock(false);return}
+  const code=latinDigits($('#oc').value).replace(/\D/g,'');
+  if(code.length<5){msg.className='msg err';msg.textContent='کد تأیید را کامل وارد کنید.';$('#oc').focus();lock(false);return}
+  try{const r=await api('/api/otp/verify',{method:'POST',body:{phone:$('#p').value,code,purpose:'booking'}});proof={phone:normP($('#p').value),token:r.proof,exp:Date.now()+r.expiresInSec*1000-30000};$('#otpbox').hidden=true;$('#pnote').textContent='✓ شماره تأیید شد.'}
+  catch(e){msg.className='msg err';msg.textContent=e.code==='otp_invalid'?`کد اشتباه است${e.triesLeft?` (${fa(e.triesLeft)} تلاش دیگر)`:''}.`:errText(e);if(e.code==='otp_locked'||e.code==='otp_expired'){$('#oc').value='';countdown(0)}lock(false);return}}
+ try{const b=await api(`/api/b/${slug}/bookings`,{method:'POST',body:{serviceId:svc.id,start:slot.start,name:$('#n').value,phone:$('#p').value,channel:'web',...(pro?{staffId:pro}:{}),...(proof?{phoneProof:proof.token}:{})}});
+  if(b.payUrl){msg.textContent='در حال انتقال به درگاه پرداخت…';location.href=b.payUrl;return}
+  $('#grid').hidden=true;$('#mbar').hidden=true;$('#done').hidden=false;
+  $('#dd').textContent=`${b.service} · ${jalali(day)} · ساعت ${faDigits(slot.time)}`;$('#dd2').textContent=`${biz.name}${b.staff?' · با '+b.staff:''}`;
+  $('#mng').href=`/m/${b.id}?t=${b.token}`;if(b.whatsapp)$('#wa').href=b.whatsapp;else $('#wa').hidden=true;
+  scrollTo({top:0,behavior:'smooth'})}
+ catch(e){msg.className='msg err';msg.textContent=errText(e);lock(false);if(e.code==='slot_taken'){slot=null;refresh();loadSlots()}if(e.code==='phone_unverified'){proof=null;otpReset();$('#pnote').textContent='تأیید و یادآوری نوبت به همین شماره پیامک می‌شود.'}}};
+</script></body></html>

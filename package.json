@@ -1,0 +1,16 @@
+{
+  "name": "nobatyar-backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Nobatyar booking core (no external dependencies; Node 22.13+)",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/server.js",
+    "seed": "node --disable-warning=ExperimentalWarning src/seed.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "admin:create": "node --disable-warning=ExperimentalWarning src/platform.js",
+    "backup": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/backup.js",
+    "demo":"node --disable-warning=ExperimentalWarning --env-file-if-exists=.env src/demo.js"
+  },
+  "engines": { "node": ">=22.13" }
+}

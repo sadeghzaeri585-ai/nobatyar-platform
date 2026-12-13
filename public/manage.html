@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>مدیریت نوبت</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap">
+<link rel="stylesheet" href="/assets/shared.css"></head><body>
+<div class="w"><header class="top"><span class="logo">نوبت‌یار<i></i></span></header>
+<h1>نوبت شما</h1>
+<section class="card" id="c" aria-live="polite"><p class="sub">در حال بارگذاری…</p></section>
+<section class="card" id="rs" hidden><h2>جابه‌جایی نوبت</h2><div class="chips" id="days"></div><div class="chips" id="slots" style="margin-top:12px"></div><p class="msg" id="msg" role="alert"></p></section>
+<section class="card" id="review" hidden tabindex="-1" aria-labelledby="rvh"><h2 id="rvh">نظر شما</h2><div id="rvbody"></div></section></div>
+<script type="module">
+import {$,h,api,jalali,jalaliShort,todayIn,addDays,timeIn,faDigits,errText,toman,stars,starInput,jdate,fa} from '/assets/shared.js';
+const id=location.pathname.split('/')[2],token=new URLSearchParams(location.search).get('t'),TZ='Asia/Tehran';let b;
+const PAY={paid:['ok','بیعانه پرداخت شد و نوبت قطعی است.'],failed:['err','پرداخت انجام نشد و نوبت ثبت نشد. دوباره رزرو کنید.'],expired:['err','مهلت پرداخت تمام شد و نوبت آزاد شد. اگر مبلغی از حساب شما کسر شده، با سالن تماس بگیرید.'],error:['err','ارتباط با درگاه برقرار نشد؛ چند لحظه بعد همین صفحه را دوباره باز کنید.']};
+const ST={confirmed:'تأییدشده',cancelled:'لغوشده',completed:'انجام‌شده',no_show:'حضور نیافت'};
+const dayOf=iso=>new Intl.DateTimeFormat('en-CA',{timeZone:TZ}).format(new Date(iso));
+async function load(){try{b=await api(`/api/bookings/${id}?token=${encodeURIComponent(token||'')}`)}catch(e){$('#c').replaceChildren(h('p',{class:'msg err'},'این لینک معتبر نیست.'));$('#rs').hidden=true;return}
+ const c=$('#c');const pm=PAY[new URLSearchParams(location.search).get('pay')];c.replaceChildren(...(pm?[h('p',{class:'msg '+pm[0],role:'status'},pm[1])]:[]),h('h2',{},b.service),h('p',{},`${jalali(dayOf(b.start))} ساعت ${timeIn(b.start,TZ)}`),h('p',{},'همکار: ',b.staff,' · ',toman(b.price)),h('p',{},h('span',{class:'tag '+b.status},b.payStatus==='pending'?'منتظر پرداخت بیعانه':(ST[b.status]||b.status))));
+ if(b.status==='confirmed'){c.append(h('div',{class:'row'},h('button',{class:'btn g',onclick:()=>{$('#rs').hidden=false;days();$('#rs').scrollIntoView({behavior:'smooth'})}},'جابه‌جایی'),h('button',{class:'btn bad',id:'cx',onclick:cancel},'لغو نوبت')),h('p',{class:'msg',id:'cm',role:'alert'}))}
+ if(b.status==='completed')loadReview()}
+async function cancel(){const t=$('#cx');if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='مطمئنید؟ دوباره بزنید';return}
+ try{await api(`/api/bookings/${id}/cancel`,{method:'POST',body:{token}});await load()}catch(e){$('#cm').className='msg err';$('#cm').textContent=errText(e);t.dataset.sure='';t.textContent='لغو نوبت'}}
+function press(box,btn){box.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===btn))}
+function days(){const box=$('#days');box.replaceChildren();const t=todayIn(TZ);for(let i=0;i<14;i++){const d=addDays(t,i);box.append(h('button',{class:'chip',type:'button','aria-pressed':'false',onclick:e=>{press(box,e.currentTarget);slots(d)}},jalaliShort(d)))}}
+async function slots(d){const box=$('#slots'),m=$('#msg');box.replaceChildren();m.textContent='';
+ try{const r=await api(`/api/b/${b.slug}/availability?service=${b.serviceId}&date=${d}`);if(!r.length)m.textContent='برای این روز ساعت خالی نیست.';
+  for(const s of r)box.append(h('button',{class:'chip',type:'button',onclick:()=>move(s)},faDigits(s.time)))}catch(e){m.className='msg err';m.textContent=errText(e)}}
+async function move(s){const m=$('#msg');try{await api(`/api/bookings/${id}/reschedule`,{method:'POST',body:{token,start:s.start}});$('#rs').hidden=true;await load()}catch(e){m.className='msg err';m.textContent=errText(e)}}
+
+// ----- review (only after the visit; identity = this link) -----
+const NOTE={window_closed:'مهلت ثبت نظر برای این نوبت تمام شده است.'};
+const STATUS={pending:['pending','در انتظار بررسی؛ پس از تأیید ناظر منتشر می‌شود.'],hidden:['hidden','این نظر توسط ناظر نوبت‌یار پنهان شده است.'],published:['published','منتشر شده']};
+async function loadReview(){
+ let st;try{st=await api(`/api/bookings/${id}/review?token=${encodeURIComponent(token||'')}`)}catch{return}
+ const sec=$('#review'),body=$('#rvbody');
+ if(st.review)showOwn(st.review);
+ else if(st.eligible)showForm(st.deadlineMs);
+ else if(NOTE[st.reason]){body.replaceChildren(h('p',{class:'sub',style:'margin:0'},NOTE[st.reason]))}
+ else return;
+ sec.hidden=false;
+ if(location.hash==='#review'){sec.scrollIntoView({behavior:'smooth',block:'start'});sec.focus({preventScroll:true})}}
+function showForm(deadlineMs,edit=null){
+ const f=h('form',{novalidate:true});
+ const ta=h('textarea',{id:'rt',rows:'4',maxlength:'1000',placeholder:'از چه چیزی راضی بودید؟ چه چیزی بهتر شود؟ (اختیاری)'});ta.value=edit?.body||'';
+ const cnt=h('small',{class:'sub',style:'margin:0;font-size:.78rem','aria-live':'polite'}),m=h('p',{class:'msg',role:'alert'});
+ const upd=()=>{cnt.textContent=`${fa([...ta.value].length)} از ۱٬۰۰۰ نویسه`};ta.oninput=upd;upd();
+ f.append(starInput('rating',edit?.rating||0),h('label',{for:'rt'},'نظر شما'),ta,cnt,
+  h('p',{class:'sub',style:'margin:10px 0 0;font-size:.84rem'},edit?'هر نظر فقط یک بار قابل ویرایش است.':`نظر با نام کوچک و حرف اول نام خانوادگی شما منتشر می‌شود؛ شمارهٔ موبایل هرگز نمایش داده نمی‌شود. مهلت ثبت: تا ${jdate(deadlineMs)}.`),
+  m,h('div',{class:'row'},h('button',{class:'btn'},edit?'ذخیرهٔ ویرایش':'ثبت نظر'),edit?h('button',{class:'btn g',type:'button',onclick:()=>showOwn(edit)},'انصراف'):null));
+ f.onsubmit=async e=>{e.preventDefault();m.className='msg';m.textContent='';
+  const rating=Number(f.querySelector('input[name=rating]:checked')?.value||0);
+  if(!rating){m.className='msg err';m.textContent='لطفاً امتیاز (۱ تا ۵ ستاره) را انتخاب کنید.';f.querySelector('input[name=rating]').focus();return}
+  const btn=f.querySelector('.btn');btn.disabled=true;
+  try{const rv=await api(`/api/bookings/${id}/review${edit?'/edit':''}`,{method:'POST',body:{token,rating,body:ta.value}});showOwn(rv,true)}
+  catch(err){m.className='msg err';m.textContent=errText(err);btn.disabled=false}};
+ $('#rvbody').replaceChildren(f)}
+function showOwn(rv,justSaved=false){
+ const body=$('#rvbody');
+ if(rv.status==='removed'){body.replaceChildren(h('p',{class:'sub',style:'margin:0'},'نظر این نوبت حذف شده است.'));return}
+ const [cls,txt]=STATUS[rv.status]||['',''];
+ const m=h('p',{class:'msg',role:'status'},justSaved?(rv.status==='pending'?'نظر شما ثبت شد و پس از بررسی منتشر می‌شود.':'ممنون! نظر شما منتشر شد.'):'');if(justSaved)m.classList.add('ok');
+ const del=h('button',{class:'link',type:'button',style:'color:var(--bad)',onclick:async e=>{const t=e.currentTarget;if(t.dataset.sure!=='1'){t.dataset.sure='1';t.textContent='مطمئنید؟ حذف قابل بازگشت نیست';return}
+  try{await api(`/api/bookings/${id}/review/delete`,{method:'POST',body:{token}});showOwn({status:'removed'})}catch(err){m.className='msg err';m.textContent=errText(err)}}},'حذف نظر من');
+ body.replaceChildren(m,h('div',{class:'rv',style:'border:0;padding-top:0'},
+  h('div',{class:'rv-h'},stars(rv.rating),h('span',{class:'tag '+cls},txt)),
+  rv.body?h('p',{class:'tx'},rv.body):null,
+  rv.reply?h('div',{class:'rv-reply'},h('b',{},'پاسخ مجموعه'),rv.reply.body):null,
+  h('div',{class:'rv-tools'},rv.canEdit?h('button',{class:'link',type:'button',onclick:()=>showForm(null,rv)},'ویرایش (تا '+jdate(rv.editDeadlineMs)+')'):null,del)))}
+load();
+</script></body></html>

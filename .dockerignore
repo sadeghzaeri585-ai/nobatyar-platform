@@ -1,0 +1,14 @@
+# Keep secrets, local data and dev-only files out of the image.
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+backups/
+node_modules/
+test/
+*.bat
+*.docx
+.git/
+.claude/
+media/
