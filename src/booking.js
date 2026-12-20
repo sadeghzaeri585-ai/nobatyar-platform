@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { tx } from './db.js';
-import { bad, conflict, forbidden, notFound } from './errors.js';
+import { AppError, bad, conflict, forbidden, notFound } from './errors.js';
 import { normalizePhone } from './phone.js';
 import { eligibleStaff, getBusiness, getService, isStaffFree, withinWorkingHours } from './availability.js';
 import { findLiveHold } from './holds.js';
@@ -20,6 +20,20 @@ export function pickStaff(db, business, service, staffId, startMs, endMs, ignore
     if (withinWorkingHours(db, business, st.id, startMs, endMs) && isStaffFree(db, st.id, startMs, endMs, ignoreId, { nowMs, ignoreHoldId })) return st;
   }
   return null;
+}
+/**
+ * The slot_taken error. When the only thing in the way is a live hold (a time an assistant proposed and is keeping for
+ * a few minutes), it says so: { held: true, heldUntilMs } = when the time is free again. Same code and status as before.
+ */
+function slotTaken(db, business, service, staffId, startMs, endMs, nowMs) {
+  let until = null;
+  for (const st of eligibleStaff(db, business, service, staffId)) {
+    if (!withinWorkingHours(db, business, st.id, startMs, endMs) || !isStaffFree(db, st.id, startMs, endMs, 0, { nowMs, ignoreHolds: true })) continue;
+    const h = db.prepare('SELECT MAX(expires_ms) m FROM booking_holds WHERE staff_id=? AND used_ms IS NULL AND expires_ms>? AND start_ms<? AND end_ms>?').get(st.id, nowMs, endMs, startMs).m;
+    if (h != null && (until === null || h < until)) until = h;
+  }
+  return until === null ? conflict('slot_taken', 'This time is no longer available')
+    : new AppError(409, 'slot_taken', 'This time is held for a few minutes for another customer', { held: true, heldUntilMs: until });
 }
 function scheduleReminders(db, bookingId, startMs, nowMs) {
   for (const [kind, before] of REMINDERS) {
@@ -61,7 +75,7 @@ export function createBooking(db, slug, input, nowMs = Date.now(), { skipNotice 
     const staff = useHold
       ? pickStaff(db, business, service, hold.staff_id, startMs, endMs, 0, { nowMs, ignoreHoldId: hold.id })
       : pickStaff(db, business, service, input.staffId ? Number(input.staffId) : null, startMs, endMs, 0, { nowMs });
-    if (!staff) throw conflict('slot_taken', 'This time is no longer available');
+    if (!staff) throw slotTaken(db, business, service, useHold ? hold.staff_id : (input.staffId ? Number(input.staffId) : null), startMs, endMs, nowMs);
     db.prepare('INSERT INTO customers(business_id,phone,name) VALUES(?,?,?) ON CONFLICT(business_id,phone) DO UPDATE SET name=excluded.name').run(business.id, phone, name);
     const cust = db.prepare('SELECT id FROM customers WHERE business_id=? AND phone=?').get(business.id, phone);
     const token = randomBytes(16).toString('hex');

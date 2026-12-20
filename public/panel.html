@@ -145,7 +145,8 @@ $('#lf').onsubmit=async e=>{e.preventDefault();$('#lm').textContent='';const b=$
 $('#out').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST',token})}catch{}logout()};
 async function day(){const r=await call('/api/admin/bookings?date='+date);$('#dh').textContent=jalali(date);
  $('#s-rev').textContent=fa(r.stats.revenue);$('#s-n').textContent=fa(r.stats.total);$('#s-c').textContent=fa(r.stats.cancelled);
- const tb=$('#rows');tb.replaceChildren();$('#empty').hidden=r.bookings.length>0;
+ const tb=$('#rows');tb.replaceChildren();$('#empty').hidden=r.bookings.length>0||(r.holds||[]).length>0;
+ for(const x of r.holds||[])tb.append(h('tr',{class:'held'},h('td',{},faDigits(x.time)),h('td',{},h('b',{},'نگه‌داشته برای یک مشتری'),h('br'),h('small',{},'پیشنهاد دستیار؛ هنوز رزرو نشده')),h('td',{},x.service),h('td',{},x.staff),h('td',{},h('span',{class:'tag'},`موقت تا ${faDigits(x.until)}`)),h('td',{})));
  for(const b of r.bookings){const acts=h('td',{});
   if(b.status==='confirmed'){acts.append(h('button',{class:'btn sm',onclick:()=>setSt(b.id,'completed')},'انجام شد'),' ',h('button',{class:'btn g sm',onclick:()=>setSt(b.id,'no_show')},'نیامد'),' ',h('button',{class:'btn g sm',onclick:()=>setSt(b.id,'cancelled')},'لغو'))}
   tb.append(h('tr',{},h('td',{},faDigits(b.time)),h('td',{},h('b',{},b.customer),h('br'),h('small',{class:'ltr'},faDigits(b.phone))),h('td',{},b.service),h('td',{},b.staff),h('td',{},h('span',{class:'tag '+b.status},ST[b.status]),b.pay_status==='pending'?h('span',{class:'tag'},' منتظر بیعانه'):'',b.refund_status?h('span',{class:'tag'},b.refund_status==='done'?' بیعانه برگشت داده شد':' بازپرداخت دستی'):''),acts))
@@ -188,7 +189,7 @@ $('#prev').onclick=()=>{date=addDays(date,-1);day()};$('#next').onclick=()=>{dat
 $('#af').onsubmit=async e=>{e.preventDefault();const m=$('#am');m.className='msg';m.textContent='';
  const t=$('#at').value;if(!t){m.className='msg err';m.textContent='ساعت را وارد کنید.';return}
  const start=await localIso(date,t);
- try{await call('/api/admin/bookings',{method:'POST',body:{serviceId:+$('#as').value,start,name:$('#an').value,phone:$('#ap').value}});m.className='msg ok';m.textContent='نوبت ثبت شد ✅';$('#an').value=$('#ap').value='';day()}catch(x){m.className='msg err';m.textContent=errText(x)}};
+ try{await call('/api/admin/bookings',{method:'POST',body:{serviceId:+$('#as').value,start,name:$('#an').value,phone:$('#ap').value}});m.className='msg ok';m.textContent='نوبت ثبت شد ✅';$('#an').value=$('#ap').value='';day()}catch(x){m.className='msg err';m.textContent=x.code==='slot_taken'&&x.held?`این ساعت تا ${timeIn(new Date(x.heldUntilMs).toISOString(),me.business.timezone)} برای مشتری‌ای نگه داشته شده که از دستیار هوش مصنوعی پیشنهاد گرفته و هنوز تأیید نکرده است. اگر تأیید نکند، بعد از آن آزاد می‌شود.`:errText(x)}};
 // Convert business-local date+time to a UTC ISO string without trusting the browser's own timezone.
 async function localIso(d,t){const tz=me.business.timezone,[hh,mm]=t.split(':').map(Number),naive=Date.parse(d+'T00:00:00Z')+(hh*60+mm)*60000;
  const off=ms=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(ms)).map(x=>[x.type,x.value]));return Math.round((Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second)-Math.floor(ms/1000)*1000)/60000)};

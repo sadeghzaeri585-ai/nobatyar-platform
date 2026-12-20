@@ -37,7 +37,7 @@ export function businessTools({ db, approvals, paymentsOn, afterCreate }) {
       description: 'Bookings of this business on one local date, with status and payment status. Customer phones are masked.',
       input: { type: 'object', required: ['date'], additionalProperties: false, properties: { date: DATE } },
       run: (i, ctx) => {
-        const r = admin.adminBookings(db, { businessId: ctx.businessId }, i.date);
+        const r = admin.adminBookings(db, { businessId: ctx.businessId }, i.date, ctx.now);
         return { date: r.date, bookings: r.bookings.map(b => ({ id: b.id, time: b.time, status: b.status, payStatus: b.pay_status, service: b.service, staff: b.staff, customer: b.customer, phone: mask(b.phone) })) };
       },
       auditDetail: (i, r) => ({ date: i.date, count: r.bookings.length }),

@@ -24,6 +24,16 @@ export function logEvent(db, { businessId = null, actorType, actorId = '', agent
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(businessId, actorType, String(actorId), agent, tool, scope, risk, outcome, safeDetail(detail), approvalId, costMicros, now);
 }
 
+/**
+ * Retention: delete rows older than `days` (never less than 30), oldest first, at most `batch` rows per call so the
+ * database is never locked for long. Ids grow with time, so the oldest rows are found first. Returns rows deleted.
+ */
+export function pruneEvents(db, nowMs, { days = 90, batch = 5000 } = {}) {
+  const keep = Math.max(30, Math.floor(Number(days) || 90));
+  return db.prepare('DELETE FROM agent_events WHERE id IN (SELECT id FROM agent_events WHERE created_ms < ? ORDER BY id LIMIT ?)')
+    .run(nowMs - keep * 86400000, Math.max(1, Math.floor(batch))).changes;
+}
+
 /** Newest first, for one business. `before` = id cursor for paging. */
 export function listEvents(db, businessId, { limit = 50, before = null } = {}) {
   const n = Math.min(Math.max(Number(limit) || 50, 1), 200);

@@ -22,10 +22,11 @@ export function eligibleStaff(db, business, service, staffId) {
  * True if [startMs,endMs) is free for this staff member: no booking, no time off, and no live hold (M2: a time an
  * assistant proposed and is keeping for a few minutes). ignoreHoldId lets the holder of that hold see and book it.
  */
-export function isStaffFree(db, staffId, startMs, endMs, ignoreBookingId = 0, { nowMs = Date.now(), ignoreHoldId = 0 } = {}) {
+export function isStaffFree(db, staffId, startMs, endMs, ignoreBookingId = 0, { nowMs = Date.now(), ignoreHoldId = 0, ignoreHolds = false } = {}) {
   const b = db.prepare(`SELECT 1 FROM bookings WHERE staff_id=? AND status='confirmed' AND id<>? AND start_ms<? AND end_ms>? LIMIT 1`)
     .get(staffId, ignoreBookingId, endMs, startMs);
   if (b) return false;
+  if (ignoreHolds) return !db.prepare('SELECT 1 FROM time_off WHERE staff_id=? AND start_ms<? AND end_ms>? LIMIT 1').get(staffId, endMs, startMs);
   const hold = db.prepare('SELECT 1 FROM booking_holds WHERE staff_id=? AND used_ms IS NULL AND expires_ms>? AND id<>? AND start_ms<? AND end_ms>? LIMIT 1')
     .get(staffId, nowMs, ignoreHoldId, endMs, startMs);
   if (hold) return false;
