@@ -107,6 +107,14 @@ CREATE TABLE IF NOT EXISTS idempotency_keys(
   request_hash TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN('pending','done')), http_status INTEGER, response TEXT,
   created_ms INTEGER NOT NULL, UNIQUE(business_id, key));
 CREATE INDEX IF NOT EXISTS ix_idempotency_created ON idempotency_keys(created_ms);
+-- Deposit refunds: started by the owner (or an approved request), one per payment. 'manual' = the owner refunds in the
+-- gateway panel and then marks it done; 'pending' only exists while the gateway call is running.
+CREATE TABLE IF NOT EXISTS refunds(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), booking_id INTEGER NOT NULL REFERENCES bookings(id),
+  payment_id INTEGER NOT NULL UNIQUE REFERENCES payments(id), amount_toman INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK(status IN('pending','manual','done')), gateway_ref TEXT, reason TEXT, actor TEXT NOT NULL,
+  created_ms INTEGER NOT NULL, done_ms INTEGER);
+CREATE INDEX IF NOT EXISTS ix_refunds_business ON refunds(business_id, created_ms);
 -- Marketplace taxonomy (platform-wide reference data): main category (parent_id NULL) → subcategory → catalog service.
 -- legacy_code maps the old businesses.category codes. regulated = needs a licence check before a "verified" badge.
 CREATE TABLE IF NOT EXISTS categories(

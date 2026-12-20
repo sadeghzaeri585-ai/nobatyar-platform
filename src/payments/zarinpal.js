@@ -58,5 +58,6 @@ export function makeMockGateway({ baseUrl }) {
     name: 'mock',
     async request() { const authority = 'MOCK' + String(Date.now()).slice(-8) + String(++n).padStart(4, '0'); return { ok: true, authority, payUrl: `${baseUrl}/pay/mock?authority=${authority}` }; },
     async verify({ authority }) { return { ok: true, refId: String(900000000 + n), repeated: false, authority }; },
+    async refund() { return { ok: true, refId: 'MOCKREF' + String(++n).padStart(6, '0') }; },
   };
 }

@@ -25,6 +25,7 @@ import { adminImages, imageFile, imageQueue, moderateImage, publicMedia, removeI
 import { categoryTree } from './catalog.js';
 import { makeMockGateway, makeZarinpal } from './payments/zarinpal.js';
 import { depositAmount, expirePending, handleCallback, startPayment } from './payments/service.js';
+import { listRefunds, markRefundDone, refundDeposit } from './payments/refunds.js';
 import { bookingWhatsAppLink, notifyCancel, notifyConfirmation, runDueReminders, runReviewRequests } from './notifier.js';
 import { makeAssistant } from './assistant/engine.js';
 import { withIdempotency } from './idempotency.js';
@@ -194,6 +195,16 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           return send(201, publicView(booking));
         }
         if (req.method === 'POST' && a === 'bookings' && parts[4] === 'status') return send(200, admin.adminSetStatus(db, user, Number(parts[3]), body.status, now()));
+        // Deposit refunds: owner only, cancelled bookings only, whole deposit, at most once per payment.
+        if (req.method === 'POST' && a === 'bookings' && parts[4] === 'refund') {
+          admin.requireOwner(user);
+          return send(200, await refundDeposit(db, gateway, { businessId: user.businessId, bookingId: parts[3], reason: body.reason, actor: `owner:${user.id}`, now: now() }));
+        }
+        if (a === 'refunds') {
+          admin.requireOwner(user);
+          if (req.method === 'GET' && !parts[3]) return send(200, listRefunds(db, user.businessId));
+          if (req.method === 'POST' && parts[4] === 'done') return send(200, markRefundDone(db, { businessId: user.businessId, refundId: parts[3], gatewayRef: body.gatewayRef, now: now() }));
+        }
         if (a === 'reviews') {
           admin.requireOwner(user);
           if (req.method === 'GET' && !parts[3]) return send(200, reviews.ownerReviews(db, user, url.searchParams));
