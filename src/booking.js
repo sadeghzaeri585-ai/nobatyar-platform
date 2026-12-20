@@ -3,20 +3,21 @@ import { tx } from './db.js';
 import { bad, conflict, forbidden, notFound } from './errors.js';
 import { normalizePhone } from './phone.js';
 import { eligibleStaff, getBusiness, getService, isStaffFree, withinWorkingHours } from './availability.js';
+import { findLiveHold } from './holds.js';
 
 export const CHANNELS = ['web', 'sms', 'bale', 'eitaa', 'telegram', 'whatsapp', 'phone', 'walkin', 'assistant'];
 const REMINDERS = [['24h', 24 * 60], ['2h', 2 * 60]];
 
-function parseStart(start, business, nowMs, skipNotice = false) {
+export function parseStart(start, business, nowMs, skipNotice = false) {
   const ms = Date.parse(start);
   if (!start || Number.isNaN(ms)) throw bad('bad_start', 'start must be an ISO timestamp');
   if (ms < nowMs + (skipNotice ? 0 : business.min_notice_min) * 60000) throw bad('too_soon', 'This time is too soon to book');
   if (ms > nowMs + business.max_days_ahead * 86400000) throw bad('too_far', 'This time is too far ahead');
   return ms;
 }
-function pickStaff(db, business, service, staffId, startMs, endMs, ignoreId = 0) {
+export function pickStaff(db, business, service, staffId, startMs, endMs, ignoreId = 0, { nowMs = Date.now(), ignoreHoldId = 0 } = {}) {
   for (const st of eligibleStaff(db, business, service, staffId)) {
-    if (withinWorkingHours(db, business, st.id, startMs, endMs) && isStaffFree(db, st.id, startMs, endMs, ignoreId)) return st;
+    if (withinWorkingHours(db, business, st.id, startMs, endMs) && isStaffFree(db, st.id, startMs, endMs, ignoreId, { nowMs, ignoreHoldId })) return st;
   }
   return null;
 }
@@ -54,7 +55,12 @@ export function createBooking(db, slug, input, nowMs = Date.now(), { skipNotice 
   const startMs = parseStart(input.start, business, nowMs, skipNotice);
   const endMs = startMs + service.duration_min * 60000;
   return tx(db, () => {
-    const staff = pickStaff(db, business, service, input.staffId ? Number(input.staffId) : null, startMs, endMs);
+    // A live hold for exactly this business, service and time (from an assistant's proposal) lets its holder book it.
+    const hold = input.holdToken ? findLiveHold(db, business.id, input.holdToken, nowMs) : null;
+    const useHold = hold && hold.service_id === service.id && hold.start_ms === startMs && (!input.staffId || Number(input.staffId) === hold.staff_id);
+    const staff = useHold
+      ? pickStaff(db, business, service, hold.staff_id, startMs, endMs, 0, { nowMs, ignoreHoldId: hold.id })
+      : pickStaff(db, business, service, input.staffId ? Number(input.staffId) : null, startMs, endMs, 0, { nowMs });
     if (!staff) throw conflict('slot_taken', 'This time is no longer available');
     db.prepare('INSERT INTO customers(business_id,phone,name) VALUES(?,?,?) ON CONFLICT(business_id,phone) DO UPDATE SET name=excluded.name').run(business.id, phone, name);
     const cust = db.prepare('SELECT id FROM customers WHERE business_id=? AND phone=?').get(business.id, phone);
@@ -62,6 +68,7 @@ export function createBooking(db, slug, input, nowMs = Date.now(), { skipNotice 
     const r = db.prepare('INSERT INTO bookings(business_id,staff_id,service_id,customer_id,start_ms,end_ms,channel,token,created_ms,pay_status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
       .run(business.id, staff.id, service.id, cust.id, startMs, endMs, channel, token, nowMs, pendingPayment ? 'pending' : 'none', createdBy === 'owner' ? 'owner' : 'customer');
     const id = Number(r.lastInsertRowid);
+    if (useHold) db.prepare('UPDATE booking_holds SET used_ms=?, booking_id=? WHERE id=?').run(nowMs, id, hold.id);
     if (!pendingPayment) scheduleReminders(db, id, startMs, nowMs); // paid bookings get reminders in markPaid()
     return { booking: getBooking(db, id), token, business };
   });
@@ -91,7 +98,7 @@ export function rescheduleBooking(db, id, token, newStart, nowMs = Date.now()) {
     if (b.start_ms - nowMs < business.cancel_cutoff_min * 60000) throw conflict('too_late_to_change', 'Change window has passed; please contact the business');
     const service = getService(db, business.id, b.service_id);
     const startMs = parseStart(newStart, business, nowMs), endMs = startMs + service.duration_min * 60000;
-    const staff = pickStaff(db, business, service, b.staff_id, startMs, endMs, id) || pickStaff(db, business, service, null, startMs, endMs, id);
+    const staff = pickStaff(db, business, service, b.staff_id, startMs, endMs, id, { nowMs }) || pickStaff(db, business, service, null, startMs, endMs, id, { nowMs });
     if (!staff) throw conflict('slot_taken', 'This time is no longer available');
     db.prepare('UPDATE bookings SET start_ms=?, end_ms=?, staff_id=? WHERE id=?').run(startMs, endMs, staff.id, id);
     db.prepare('DELETE FROM reminders WHERE booking_id=? AND sent_ms IS NULL').run(id);

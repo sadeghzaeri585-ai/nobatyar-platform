@@ -134,6 +134,15 @@ CREATE TABLE IF NOT EXISTS api_keys(
   key_hash TEXT NOT NULL UNIQUE, scopes TEXT NOT NULL, created_by INTEGER, created_ms INTEGER NOT NULL,
   last_used_ms INTEGER, revoked_ms INTEGER);
 CREATE INDEX IF NOT EXISTS ix_api_keys_business ON api_keys(business_id);
+-- M2: a time an assistant proposed (MCP propose_booking), kept for a few minutes until the customer confirms on the booking
+-- page. Only the sha256 of the hold token is stored. A used or expired hold blocks nothing.
+CREATE TABLE IF NOT EXISTS booking_holds(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), service_id INTEGER NOT NULL REFERENCES services(id),
+  staff_id INTEGER NOT NULL REFERENCES staff(id), start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+  source TEXT NOT NULL DEFAULT 'mcp', requester TEXT NOT NULL DEFAULT '', created_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL,
+  used_ms INTEGER, booking_id INTEGER REFERENCES bookings(id));
+CREATE INDEX IF NOT EXISTS ix_booking_holds_staff ON booking_holds(staff_id, expires_ms);
+CREATE INDEX IF NOT EXISTS ix_booking_holds_business ON booking_holds(business_id, expires_ms);
 -- AI gateway usage per business (or 'platform') per UTC day, for the daily call/token caps.
 CREATE TABLE IF NOT EXISTS ai_usage(
   bucket TEXT NOT NULL, day TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0,

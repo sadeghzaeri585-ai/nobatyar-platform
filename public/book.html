@@ -132,6 +132,8 @@ import {$,h,api,toman,jalali,todayIn,addDays,faDigits,latinDigits,fa,errText,sta
 let idem={sig:'',key:''};
 const slug=location.pathname.split('/')[2];
 let biz,services=[],svc=null,pro=null,day=null,slot=null,slotsReq=0;
+// M2: a link from an assistant (MCP propose_booking) carries ?service=&start= and maybe &hold= (a time kept for a few minutes).
+const qs=new URLSearchParams(location.search);let hold=null;const holdTok=/^[a-f0-9]{32}$/.test(qs.get('hold')||'')?qs.get('hold'):'';
 const DAYN=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'],WEEK=[6,0,1,2,3,4,5];
 const AVC=['#0B706F','#B5446E','#6B5BD6','#C2650A','#2F7D32','#1F6FB2'];
 const hm=m=>faDigits(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
@@ -181,6 +183,18 @@ $('#hrs').replaceChildren(...WEEK.map(d=>{const iv=biz.hours[d].intervals;return
 $('#svc').replaceChildren(...services.map(s=>h('button',{class:'svc',type:'button','aria-pressed':'false','data-id':s.id,onclick:()=>pickSvc(s)},
  h('span',{class:'t'},h('b',{},s.name),h('small',{},`${fa(s.duration_min)} دقیقه`)),h('span',{class:'p'},toman(s.price)),h('span',{class:'pick'},icon('M12 6v12M6 12h12'),icon('M5 12.5l4.5 4.5L19 7.5')))));
 if(!services.length)$('#svc').append(h('p',{class:'empty'},'فعلاً خدمتی برای رزرو آنلاین تعریف نشده است.'));
+if(qs.get('service'))queueMicrotask(()=>prefill().catch(()=>{}));
+// Prefill from an assistant's link: pick the service, then the held (or suggested) day and time. The time is booked only on submit.
+async function prefill(){const sid=Number(qs.get('service')),s=services.find(x=>x.id===sid);if(!s)return;
+ let want=qs.get('start')||'';const note=h('p',{class:'msg',id:'holdnote'});
+ if(holdTok){try{hold=await api(`/api/b/${slug}/holds/${holdTok}`);want=hold.start;
+   const until=new Intl.DateTimeFormat('fa-IR',{hour:'2-digit',minute:'2-digit',timeZone:biz.timezone}).format(new Date(hold.expiresMs));
+   note.className='msg ok';note.textContent=`این زمان تا ساعت ${until} برای شما نگه داشته شده است. برای قطعی شدن، فرم پایین را کامل کنید.`}
+  catch{note.className='msg err';note.textContent='مهلت نگه‌داشتن زمان پیشنهادی تمام شده است. اگر هنوز خالی باشد، می‌توانید همان را رزرو کنید.'}}
+ pickSvc(s);if(hold&&biz.staff.some(p=>p.id===hold.staffId&&p.serviceIds.includes(s.id))){pro=hold.staffId;mark('.pro','id',pro)}
+ const d=hold?.date||(Date.parse(want)?new Intl.DateTimeFormat('en-CA',{timeZone:biz.timezone}).format(new Date(want)):'');if(d&&document.querySelector(`.day[data-id="${d}"]`)){day=d;mark('.day','id',d)}
+ $('#sec-time .sec-h').after(note);await loadSlots();
+ const b=document.querySelector(`.slot[data-id="${CSS.escape(want)}"]`);if(b)b.click()}
 function mark(sel,attr,val){document.querySelectorAll(sel).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[attr]===String(val))))}
 function pickSvc(s){svc=s;slot=null;mark('.svc','id',s.id);$('#sec-svc').classList.add('done');
  const pros=biz.staff.filter(p=>p.serviceIds.includes(s.id));if(pro&&!pros.some(p=>p.id===pro))pro=null;
@@ -199,7 +213,7 @@ function buildDays(){const t=todayIn(biz.timezone),n=Math.min(Math.max(biz.maxDa
 async function loadSlots(){if(!svc||!day)return;const req=++slotsReq,box=$('#slots');
  $('#month').textContent=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T00:00:00Z'));
  box.replaceChildren(h('div',{class:'slots'},...Array.from({length:8},()=>h('div',{class:'skel'}))));
- try{const r=await api(`/api/b/${slug}/availability?service=${svc.id}&date=${day}${pro?'&staff='+pro:''}`);if(req!==slotsReq)return;
+ try{const r=await api(`/api/b/${slug}/availability?service=${svc.id}&date=${day}${pro?'&staff='+pro:''}${holdTok?'&hold='+holdTok:''}`);if(req!==slotsReq)return;
   if(!r.length){box.replaceChildren(h('p',{class:'empty'},'برای این روز ساعت خالی نیست؛ روز دیگری را امتحان کنید.'));return}
   const groups=[['صبح',0,720],['ظهر',720,960],['عصر',960,1440]];box.replaceChildren();
   for(const [g,a,z] of groups){const items=r.filter(s=>{const [hh,mm]=s.time.split(':').map(Number),m=hh*60+mm;return m>=a&&m<z});if(!items.length)continue;
@@ -280,7 +294,7 @@ $('#f').onsubmit=async ev=>{ev.preventDefault();const msg=$('#msg');msg.classNam
   if(code.length<5){msg.className='msg err';msg.textContent='کد تأیید را کامل وارد کنید.';$('#oc').focus();lock(false);return}
   try{const r=await api('/api/otp/verify',{method:'POST',body:{phone:$('#p').value,code,purpose:'booking'}});proof={phone:normP($('#p').value),token:r.proof,exp:Date.now()+r.expiresInSec*1000-30000};$('#otpbox').hidden=true;$('#pnote').textContent='✓ شماره تأیید شد.'}
   catch(e){msg.className='msg err';msg.textContent=e.code==='otp_invalid'?`کد اشتباه است${e.triesLeft?` (${fa(e.triesLeft)} تلاش دیگر)`:''}.`:errText(e);if(e.code==='otp_locked'||e.code==='otp_expired'){$('#oc').value='';countdown(0)}lock(false);return}}
- const bk={serviceId:svc.id,start:slot.start,name:$('#n').value,phone:$('#p').value,channel:'web',...(pro?{staffId:pro}:{})},sig=JSON.stringify(bk);if(idem.sig!==sig)idem={sig,key:newRequestKey()}; // same booking retried = same key, so it is never booked twice
+ const bk={serviceId:svc.id,start:slot.start,name:$('#n').value,phone:$('#p').value,channel:'web',...(pro?{staffId:pro}:{}),...(hold&&hold.start===slot.start&&hold.serviceId===svc.id?{holdToken:holdTok}:{})},sig=JSON.stringify(bk);if(idem.sig!==sig)idem={sig,key:newRequestKey()}; // same booking retried = same key, so it is never booked twice
  try{const b=await api(`/api/b/${slug}/bookings`,{method:'POST',headers:{'idempotency-key':idem.key},body:{...bk,...(proof?{phoneProof:proof.token}:{})}});
   if(b.payUrl){msg.textContent='در حال انتقال به درگاه پرداخت…';location.href=b.payUrl;return}
   $('#grid').hidden=true;$('#mbar').hidden=true;$('#done').hidden=false;

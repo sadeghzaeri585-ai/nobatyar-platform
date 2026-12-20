@@ -35,6 +35,7 @@
 - (مدیر) GET /api/admin/activity?before=&limit= → گزارش فعالیت Agentها، کلیدهای API و کارهای حساس
 - (مدیر) GET/POST /api/admin/api-keys {name, scopes:[…]} · POST /api/admin/api-keys/:id/revoke → کلید فقط هنگام ساخت یک بار برگردانده می‌شود
 - (کلید API، هدر Authorization: Bearer nyk_…) GET /api/agent/v1/tools · POST /api/agent/v1/tools/:name {input} [+ Idempotency-Key] → ابزارهای رجیستری بر اساس scope کلید. جزئیات در docs/m1-agent-core.md
+- (MCP، M2) POST /mcp — JSON-RPC 2.0 روی Streamable HTTP (بدون SSE). بدون کلید: ابزارهای عمومی بازارچه (search_businesses، get_business، get_availability، propose_booking)؛ با کلید API: ابزارهای خواندنی و درخواست‌تأیید همان کسب‌وکار. GET /api/b/:slug/holds/:token → زمان نگه‌داشته‌شده برای صفحهٔ رزرو. جزئیات در docs/m2-mcp.md
 
 ## دستیار مشتری (نسخهٔ ۱، متنی)
 بالای صفحهٔ اول (`/`) یک دستیار گفت‌وگومحور فارسی هست که نوبت می‌گیرد، نوبت‌های مشتری را نشان می‌دهد، جابه‌جا یا لغو می‌کند و به ساعت کاری، آدرس، قیمت و قوانین لغو جواب می‌دهد. کد در `src/assistant/` (`nlu.js` فهم متن، `engine.js` گفت‌وگو، `tools.js` ابزارها) و `public/assistant.js`.

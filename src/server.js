@@ -36,6 +36,8 @@ import { businessTools, SCOPES } from './agents/tools.js';
 import { authenticateKey, createKey, listKeys, revokeKey } from './agents/apikeys.js';
 import { aiProviderFromEnv, makeAiGateway } from './ai/gateway.js';
 import { bad } from './errors.js';
+import { holdView, pruneHolds, findLiveHold } from './holds.js';
+import { makeMcp, makePublicRegistry } from './mcp.js';
 
 // Fixed allowlist of static files (no path traversal possible).
 const PUB = fileURLToPath(new URL('../public/', import.meta.url));
@@ -89,7 +91,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   const rl = { discover: makeRateLimit(limits.discover ?? 120, 60_000), reviewWrite: makeRateLimit(limits.reviewWrite ?? 20, 3_600_000), report: makeRateLimit(limits.report ?? 10, 3_600_000),
     otpSend: makeRateLimit(limits.otpSend ?? 30, 3_600_000), otpVerify: makeRateLimit(limits.otpVerify ?? 60, 600_000),
     assistant: makeRateLimit(limits.assistant ?? 40, 60_000), upload: makeRateLimit(limits.upload ?? 40, 3_600_000),
-    agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000) };
+    agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000), mcp: makeRateLimit(limits.mcp ?? 60, 60_000) };
   const reviewOpts = { blocklist: reviewBlocklist };
   /** The one public booking path (booking page and assistant): phone proof, deposit via the gateway, confirmation message. */
   async function placeBooking(business, body, { requireProof = bookingOtp } = {}) {
@@ -117,6 +119,10 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   // Business tools for agents and API keys (one registry: schema, scope, risk, audit on every call).
   const tools = makeRegistry(db, businessTools({ db, approvals, paymentsOn: !!gateway,
     afterCreate: (business, booking, token) => notifyConfirmation(db, adapters, business, booking, token, baseUrl, now()) }));
+  // MCP server (M2): public marketplace tools for outside assistants, or a business's own tools with an API key.
+  const mcp = makeMcp({ db, businessRegistry: tools, publicRegistry: makePublicRegistry(db, { paymentsOn: !!gateway, baseUrl,
+    holdMin: limits.holdMin ?? 10, holdsPerRequester: limits.holdsPerRequester ?? 2, holdsPerBusiness: limits.holdsPerBusiness ?? 5 }) });
+  const baseOrigin = new URL(baseUrl).origin;
   // Customer assistant: always requires an OTP-verified phone for private data and changes, whatever bookingOtp says.
   const ai = makeAiGateway({ db, provider: aiProvider, now, dailyCalls: limits.aiDailyCalls ?? 300, dailyTokens: limits.aiDailyTokens ?? 150_000 });
   const assistant = makeAssistant({ db, now, paymentsOn: !!gateway, placeBooking, ai,
@@ -144,6 +150,24 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         const au = (url.searchParams.get('authority') || '').replace(/[^A-Za-z0-9]/g, '');
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
         return res.end(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><body style="font-family:Tahoma;max-width:420px;margin:40px auto;padding:0 16px" dir=rtl><h2>درگاه آزمایشی (فقط توسعه)</h2><p>این صفحه جایگزین زرین‌پال است و پولی جابه‌جا نمی‌شود.</p><p><a href="/pay/callback?Authority=${au}&Status=OK">پرداخت موفق</a></p><p><a href="/pay/callback?Authority=${au}&Status=NOK">پرداخت ناموفق</a></p>`);
+      }
+      if (url.pathname === '/mcp') {
+        if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST', 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'method_not_allowed', message: 'Use POST (stateless MCP, JSON responses)' })); }
+        // A browser page from another site must not drive this endpoint (DNS rebinding); server-side MCP clients send no Origin.
+        if (req.headers.origin && req.headers.origin !== baseOrigin) throw new AppError(403, 'bad_origin', 'Origin not allowed');
+        let caller;
+        if (req.headers.authorization) {
+          rl.agentApi.hit(`ip:${ip}`, now());
+          const key = authenticateKey(db, req, now());
+          rl.agentApi.hit(`k${key.keyId}`, now());
+          caller = { kind: 'key', key };
+        } else {
+          rl.mcp.hit(ip, now());
+          caller = { kind: 'public', requester: reviews.reporterKey(reportSalt, ip) };
+        }
+        const reply = await mcp.handle(body, caller, now());
+        if (!reply) { res.writeHead(202); return res.end(); }
+        return send(200, reply);
       }
       if (req.method === 'GET' && parts[0] === 'media') { // approved business photos only
         const m = publicMedia(db, mediaDir, url.pathname);
@@ -307,8 +331,10 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         if (req.method === 'GET' && parts[3] === 'availability') {
           const svc = getService(db, business.id, Number(url.searchParams.get('service')));
           const staff = url.searchParams.get('staff');
-          return send(200, getAvailability(db, business, svc, url.searchParams.get('date') || '', staff ? Number(staff) : null, now()));
+          const hold = url.searchParams.get('hold') ? findLiveHold(db, business.id, url.searchParams.get('hold'), now()) : null; // the holder sees its own held time
+          return send(200, getAvailability(db, business, svc, url.searchParams.get('date') || '', staff ? Number(staff) : null, now(), { ignoreHoldId: hold?.id ?? 0 }));
         }
+        if (req.method === 'GET' && parts[3] === 'holds' && parts[4] && !parts[5]) { rl.discover.hit(ip, now()); return send(200, holdView(db, business, parts[4], now())); }
         if (req.method === 'POST' && parts[3] === 'bookings') {
           // Optional Idempotency-Key header: a retry with the same key and body returns the first answer, never a second booking.
           // The phone proof is checked first, so a replay never hands out a booking without the same verified phone.
@@ -355,6 +381,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
     tools,
     runReminders: async () => {
       expirePending(db, now());
+      pruneHolds(db, now());
       reviews.autoComplete(db, now());
       return (await runDueReminders(db, adapters, baseUrl, now())) + (await runReviewRequests(db, adapters, baseUrl, now()));
     },
