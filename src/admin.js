@@ -10,7 +10,7 @@ import { syncLegacyCategory, categoryTree, primaryCategory } from './catalog.js'
 const STATUSES = ['confirmed', 'cancelled', 'completed', 'no_show'];
 const biz = (db, user) => db.prepare('SELECT * FROM businesses WHERE id=?').get(user.businessId);
 
-export function adminBookings(db, user, date) {
+export function adminBookings(db, user, date, now = Date.now()) {
   const b = biz(db, user);
   const d = date || utcMsToLocal(Date.now(), b.timezone).date;
   if (!isDate(d)) throw bad('bad_date', 'date must be YYYY-MM-DD');
@@ -24,6 +24,10 @@ export function adminBookings(db, user, date) {
   return {
     date: d,
     bookings: rows.map(r => ({ ...r, time: utcMsToLocal(r.start_ms, b.timezone).time })),
+    // Times an assistant proposed and is keeping for a few minutes (MCP propose_booking). Not bookings; shown so the owner knows why they are busy.
+    holds: db.prepare(`SELECT h.start_ms, h.expires_ms, s.name service, st.name staff FROM booking_holds h JOIN services s ON s.id=h.service_id JOIN staff st ON st.id=h.staff_id
+        WHERE h.business_id=? AND h.used_ms IS NULL AND h.expires_ms>? AND h.start_ms>=? AND h.start_ms<? ORDER BY h.start_ms`).all(user.businessId, now, from, to)
+      .map(r => ({ time: utcMsToLocal(r.start_ms, b.timezone).time, until: utcMsToLocal(r.expires_ms, b.timezone).time, untilMs: r.expires_ms, service: r.service, staff: r.staff })),
     stats: { total: active.length, cancelled: rows.length - active.length, revenue: paidish.filter(r => r.status !== 'no_show').reduce((a, r) => a + r.price, 0) },
   };
 }

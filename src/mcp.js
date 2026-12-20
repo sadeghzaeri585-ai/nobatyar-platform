@@ -1,6 +1,6 @@
 // MCP server (M2): Model Context Protocol over Streamable HTTP, JSON responses only (no SSE), stateless.
 // One endpoint, POST /mcp, carrying JSON-RPC 2.0. Two kinds of caller:
-//   - No Authorization header: public marketplace tools. An outside assistant can search listed businesses, read their
+//   - No Authorization header: public marketplace tools (three read-only, plus propose_booking, a level 2 write that only holds a time). An outside assistant can search listed businesses, read their
 //     services and free times, and PROPOSE a time. A proposal never books: it keeps the time for a few minutes and returns
 //     a link; the customer confirms on Nobatyar's booking page (phone code, deposit through Zarinpal). The assistant never
 //     sees the customer's phone, a booking token or a payment.
@@ -57,7 +57,7 @@ export function publicTools({ db, paymentsOn, baseUrl, holdMin, holdsPerRequeste
       auditDetail: (i, r) => ({ serviceId: i.serviceId, date: i.date, count: r.slots.length }),
     },
     {
-      name: 'propose_booking', scope: 'public', risk: 1,
+      name: 'propose_booking', scope: 'public', risk: 2, // writes: keeps a time for a few minutes (reversible, expires by itself)
       description: `Keep one free time for about ${holdMin} minutes and get a link where the customer confirms it (phone code and any deposit happen there). `
         + 'This does NOT book. Tell the customer the booking exists only after they confirm on the link.',
       input: { type: 'object', required: ['slug', 'serviceId', 'start'], additionalProperties: false,

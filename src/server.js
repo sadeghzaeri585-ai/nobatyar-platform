@@ -29,7 +29,7 @@ import { listRefunds, markRefundDone, refundDeposit } from './payments/refunds.j
 import { bookingWhatsAppLink, notifyCancel, notifyConfirmation, runDueReminders, runReviewRequests } from './notifier.js';
 import { makeAssistant } from './assistant/engine.js';
 import { withIdempotency } from './idempotency.js';
-import { listEvents, logEvent } from './agents/audit.js';
+import { listEvents, logEvent, pruneEvents } from './agents/audit.js';
 import { makeApprovals } from './agents/approvals.js';
 import { makeRegistry } from './agents/registry.js';
 import { businessTools, SCOPES } from './agents/tools.js';
@@ -59,6 +59,18 @@ export function smsFromEnv(env = process.env) {
   }
   console.log(`SMS      : kavenegar live${env.KAVENEGAR_OTP_TEMPLATE ? ', OTP template ' + env.KAVENEGAR_OTP_TEMPLATE : ', OTP via plain sms/send'}${allow.length ? `, only to ${allow.length} allowlisted number(s)` : ''}`);
   return restrictTo(makeKavenegarAdapter({ apiKey: env.KAVENEGAR_API_KEY, sender: env.KAVENEGAR_SENDER, otpTemplate: env.KAVENEGAR_OTP_TEMPLATE }), allow);
+}
+/**
+ * Startup checks of secrets that must be stable and long in production. Returns warning lines (empty = fine).
+ * REPORT_SALT hashes client IPs for review-report de-duplication and the MCP hold limits; without it a random salt is
+ * used and both reset at every restart.
+ */
+export function configWarnings(env = process.env) {
+  const out = [], prod = env.NODE_ENV === 'production';
+  const salt = env.REPORT_SALT || '';
+  if (!salt) out.push(`REPORT_SALT is not set; a random salt is used, so review-report de-duplication and MCP hold limits reset on every restart${prod ? ' (set it before going live: openssl rand -hex 32)' : ''}`);
+  else if (salt.length < 32) out.push('REPORT_SALT is shorter than 32 characters; use a long random value (openssl rand -hex 32)');
+  return out;
 }
 export function mapConfigFromEnv(env = process.env) {
   if (!env.NESHAN_MAP_KEY) return { provider: 'osm' };
@@ -123,6 +135,8 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   const mcp = makeMcp({ db, businessRegistry: tools, publicRegistry: makePublicRegistry(db, { paymentsOn: !!gateway, baseUrl,
     holdMin: limits.holdMin ?? 10, holdsPerRequester: limits.holdsPerRequester ?? 2, holdsPerBusiness: limits.holdsPerBusiness ?? 5 }) });
   const baseOrigin = new URL(baseUrl).origin;
+  // Activity-log retention runs with the reminders, at most every 6 hours.
+  const PRUNE_EVERY_MS = 6 * 3600_000; let lastEventPrune = -Infinity;
   // Customer assistant: always requires an OTP-verified phone for private data and changes, whatever bookingOtp says.
   const ai = makeAiGateway({ db, provider: aiProvider, now, dailyCalls: limits.aiDailyCalls ?? 300, dailyTokens: limits.aiDailyTokens ?? 150_000 });
   const assistant = makeAssistant({ db, now, paymentsOn: !!gateway, placeBooking, ai,
@@ -246,7 +260,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         const user = authenticate(db, req, now());
         const a = parts[2];
         if (req.method === 'GET' && a === 'me') return send(200, { ...user, business: db.prepare('SELECT slug,name,timezone,whatsapp,deposit_percent AS depositPercent,about,address,city,phone,category,lat,lng,listed FROM businesses WHERE id=?').get(user.businessId) });
-        if (req.method === 'GET' && a === 'bookings') return send(200, admin.adminBookings(db, user, url.searchParams.get('date')));
+        if (req.method === 'GET' && a === 'bookings') return send(200, admin.adminBookings(db, user, url.searchParams.get('date'), now()));
         if (req.method === 'POST' && a === 'bookings' && !parts[3]) {
           const { booking, token } = admin.adminCreateBooking(db, user, body, now());
           const business = db.prepare('SELECT * FROM businesses WHERE id=?').get(user.businessId);
@@ -382,6 +396,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
     runReminders: async () => {
       expirePending(db, now());
       pruneHolds(db, now());
+      if (now() - lastEventPrune >= PRUNE_EVERY_MS) { lastEventPrune = now(); pruneEvents(db, now(), { days: limits.eventRetentionDays ?? 90 }); }
       reviews.autoComplete(db, now());
       return (await runDueReminders(db, adapters, baseUrl, now())) + (await runReviewRequests(db, adapters, baseUrl, now()));
     },
@@ -417,7 +432,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const map = mapConfigFromEnv();
   console.log(`Maps     : ${map.provider}${map.provider === 'osm' ? ' (set NESHAN_MAP_KEY to use Neshan)' : ''}`);
   const reviewBlocklist = (process.env.REVIEW_BLOCKLIST || '').split(',').map(s => s.trim()).filter(Boolean);
-  if (!process.env.REPORT_SALT) console.log('Reviews  : REPORT_SALT not set; a random salt is used (report de-duplication resets on restart)');
+  for (const w of configWarnings()) console.warn('Warning  : ' + w);
   const trustProxy = process.env.TRUST_PROXY === '1';
   if (trustProxy) console.log('Proxy    : client IP taken from X-Forwarded-For (TRUST_PROXY=1)');
   if (!baseUrl.startsWith('https://') && process.env.NODE_ENV === 'production') console.warn('Warning  : BASE_URL is not https; payment callbacks and SMS code autofill need https');
@@ -426,7 +441,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   console.log(`Media    : ${mediaDir}`);
   const aiProvider = aiProviderFromEnv();
   console.log(aiProvider ? `AI       : ${aiProvider.name} (${aiProvider.model}), fallback to rules` : 'AI       : off (rule-based assistant; AI_ASSISTANT=1 to enable)');
-  const limits = { aiDailyCalls: Number(process.env.AI_DAILY_CALLS) || undefined, aiDailyTokens: Number(process.env.AI_DAILY_TOKENS) || undefined };
+  const limits = { aiDailyCalls: Number(process.env.AI_DAILY_CALLS) || undefined, aiDailyTokens: Number(process.env.AI_DAILY_TOKENS) || undefined,
+    eventRetentionDays: Number(process.env.AGENT_EVENTS_RETENTION_DAYS) || undefined };
   const app = createApp({ db, adapters, gateway, baseUrl, map, reviewBlocklist, reportSalt: process.env.REPORT_SALT || undefined, bookingOtp, trustProxy, mediaDir, aiProvider, limits });
   app.server.listen(port, () => console.log(`Nobatyar API on :${port}`));
   const timers = [
