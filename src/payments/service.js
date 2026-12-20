@@ -50,10 +50,21 @@ export async function handleCallback(db, gateway, { authority, status }, now) {
     releaseBooking(db, b.id, 'failed');
     return { result: 'failed', booking: getBooking(db, b.id), token, error: v.error };
   }
-  tx(db, () => {
-    db.prepare("UPDATE payments SET status='paid', ref_id=?, paid_ms=? WHERE id=?").run(v.refId, now, p.id);
+  // Two callbacks for the same payment can both reach this point while verify() is awaited (double click, reload,
+  // gateway retry). Only the one that moves the row from 'pending' to 'paid' schedules reminders and sends the confirmation.
+  const first = tx(db, () => {
+    const r = db.prepare("UPDATE payments SET status='paid', ref_id=?, paid_ms=? WHERE id=? AND status='pending'").run(v.refId, now, p.id);
+    if (r.changes !== 1) return false;
     markPaid(db, b.id, now);
+    return true;
   });
+  if (!first) {
+    const cur = db.prepare('SELECT status FROM payments WHERE id=?').get(p.id).status;
+    if (cur === 'paid') return { result: 'paid', booking: getBooking(db, b.id), token, again: true };
+    // The hold expired while verify() was running: the gateway captured money for a released slot. Flag it for a manual refund.
+    console.error(`[payments] payment ${p.id} verified (ref ${v.refId}) after it became '${cur}'; booking ${b.id} was released, refund needed`);
+    return { result: 'expired', booking: getBooking(db, b.id), token, refId: v.refId };
+  }
   return { result: 'paid', booking: getBooking(db, b.id), token, refId: v.refId };
 }
 /** Cancel bookings whose deposit was never paid within ttlMin so the slot is free again. */

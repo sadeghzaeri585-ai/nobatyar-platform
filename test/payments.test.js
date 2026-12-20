@@ -166,3 +166,22 @@ test('owner can set deposit percent (validated); panel hides failed holds and un
     l = await list(); assert.equal(l.bookings.length, 0); assert.equal(l.stats.cancelled, 0);
   } finally { close(); }
 });
+
+test('deposit flow: two simultaneous callbacks for one payment confirm once (one SMS, one set of reminders)', async () => {
+  const g = fakeGateway();
+  const verify = g.verify;
+  g.verify = async a => { await new Promise(r => setTimeout(r, 30)); return verify(a); }; // both callbacks wait inside verify together
+  const { db, j, close } = await boot(g);
+  try {
+    const [, slots] = await j('/api/b/leila/availability?service=1&date=2026-12-05');
+    const [, bk] = await book(j, slots[0]);
+    const au = db.prepare('SELECT authority FROM payments WHERE booking_id=?').get(bk.id).authority;
+    const [a, b] = await Promise.all([j(`/pay/callback?Authority=${au}&Status=OK`), j(`/pay/callback?Authority=${au}&Status=OK`)]);
+    for (const [st, , res] of [a, b]) { assert.equal(st, 302); assert.match(res.headers.get('location'), /pay=paid$/); }
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM notifications WHERE booking_id=?').get(bk.id).n, 1);
+    const kinds = db.prepare('SELECT kind, COUNT(*) n FROM reminders WHERE booking_id=? GROUP BY kind').all(bk.id);
+    assert.ok(kinds.length > 0);
+    for (const k of kinds) assert.equal(k.n, 1, `one ${k.kind} reminder`);
+    assert.equal(db.prepare('SELECT status FROM payments WHERE booking_id=?').get(bk.id).status, 'paid');
+  } finally { close(); }
+});
