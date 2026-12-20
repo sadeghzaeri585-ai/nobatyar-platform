@@ -123,19 +123,30 @@
   <label>یادداشت<input id="psnote" maxlength="200"></label><button class="btn sm" type="submit">ثبت</button></div></form>
   <p class="msg" id="psm" role="alert"></p><div class="tw"><table><thead><tr><th>زمان</th><th>تغییر</th><th>بعد از آن</th><th>دلیل</th><th>یادداشت</th></tr></thead><tbody id="psrows"></tbody></table></div></div>
 </section>
+<section id="v-build" hidden>
+ <div class="card"><h2>سازندهٔ صفحه با صدا</h2><p class="sub">بگویید یا بنویسید چه کاری دارید؛ مثلاً «من آرایشگرم، اسم سالنم لیلاست، تهران. کوتاهی مو ۲۰۰ هزار ۴۵ دقیقه. شنبه تا پنجشنبه ۱۰ تا ۸ شب، جمعه تعطیل». قبل از ذخیره همه‌چیز را می‌بینید و هیچ قیمتی حدس زده نمی‌شود.</p>
+  <label for="bt" class="vh">متن</label><textarea id="bt" rows="4" maxlength="2000" placeholder="اینجا بنویسید یا دکمهٔ میکروفون را بزنید"></textarea>
+  <div class="row" style="margin-top:10px"><button class="btn g sm" type="button" id="bmic">🎤 گفتن</button><button class="btn sm" type="button" id="bgo">بفهم</button></div>
+  <p class="msg" id="bm" role="alert"></p>
+  <div id="bplan" hidden><h3>این تغییرات را می‌فهمم:</h3><ul id="bsum"></ul><div id="bnotes"></div><div id="bq"></div>
+   <div class="row"><button class="btn g sm" type="button" id="bprev">پیش‌نمایش</button><button class="btn sm" type="button" id="bapply">ذخیره</button></div></div>
+  <div id="bpv" hidden class="card" style="margin-top:12px"></div></div>
+ <div class="card"><h2>صفحهٔ عمومی شما</h2><div id="sfbox"></div></div>
+</section>
 <section id="v-cust" hidden><div class="card"><h2>مشتریان</h2><div class="tw"><table><thead><tr><th>نام</th><th>موبایل</th><th>تعداد نوبت</th></tr></thead><tbody id="crows"></tbody></table></div></div></section>
 </main>
 </div>
 <script type="module">
 import {$,h,api,fa,toman,jalali,jalaliShort,todayIn,addDays,timeIn,faDigits,latinDigits,errText,stars,avg1,jdate,REPORT_REASONS} from '/assets/shared.js';
 import {loadMap,nodeMarker,locate,DEFAULT_CENTER} from '/assets/map.js';
+import {listen,voiceSupported,voiceAllowed,allowVoice,VOICE_CONSENT} from '/assets/voice.js';
 import {resizeForUpload,toBase64,privateImageUrl,ACCEPT,PhotoError} from '/assets/photo.js';
 let token=null,me=null,date=null;try{token=sessionStorage.getItem('ny-tok')}catch{}
 const ST={confirmed:'تأییدشده',cancelled:'لغو',completed:'انجام‌شده',no_show:'حضور نیافت'};
-const TAB=[['v-day','نوبت‌ها'],['v-pay','پرداخت‌ها'],['v-rev','نظرات'],['v-svc','خدمات'],['v-prod','محصولات'],['v-set','تنظیمات'],['v-staff','همکاران'],['v-img','عکس‌ها'],['v-cust','مشتریان'],['v-agent','تأییدها و فعالیت']];
-const OWNER_ONLY=new Set(['v-agent']);
+const TAB=[['v-day','نوبت‌ها'],['v-build','سازنده (صدا)'],['v-pay','پرداخت‌ها'],['v-rev','نظرات'],['v-svc','خدمات'],['v-prod','محصولات'],['v-set','تنظیمات'],['v-staff','همکاران'],['v-img','عکس‌ها'],['v-cust','مشتریان'],['v-agent','تأییدها و فعالیت']];
+const OWNER_ONLY=new Set(['v-agent','v-build']);
 const call=(p,o={})=>api(p,{...o,token}).catch(e=>{if(e.status===401){logout(true)}throw e});
-function show(id){for(const [k] of TAB)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===id));({'v-day':day,'v-pay':pay,'v-rev':revs,'v-svc':svcs,'v-prod':prods,'v-set':sets,'v-staff':staffs,'v-img':imgs,'v-cust':custs,'v-agent':agents})[id]()}
+function show(id){for(const [k] of TAB)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===id));({'v-build':build,'v-day':day,'v-pay':pay,'v-rev':revs,'v-svc':svcs,'v-prod':prods,'v-set':sets,'v-staff':staffs,'v-img':imgs,'v-cust':custs,'v-agent':agents})[id]()}
 function logout(expired){token=null;try{sessionStorage.removeItem('ny-tok')}catch{}$('#app').hidden=$('#who').hidden=true;$('#login').hidden=false;if(expired)$('#lm').textContent='نشست شما تمام شد؛ دوباره وارد شوید.'}
 async function boot(){try{me=await call('/api/admin/me')}catch{return logout()}
  $('#login').hidden=true;$('#app').hidden=$('#who').hidden=false;$('#bn').textContent=me.business.name;
@@ -325,6 +336,47 @@ async function imgs(){
    h('div',{class:'ph-grid'},...mine.map(i=>photoCard(i,R.staff,'im-staff')),picker('staff',s.id,mine.some(i=>i.status!=='rejected')?'عکس تازهٔ '+s.name:'عکس '+s.name,'im-staff')))}):[h('p',{class:'empty'},'هنوز همکاری ثبت نشده؛ از بخش «همکاران» اضافه کنید.')]));
  if(!owner)$('#v-img').querySelectorAll('.ph-up,.ph button').forEach(e=>e.hidden=true)}
 async function custs(){const r=await call('/api/admin/customers'),tb=$('#crows');tb.replaceChildren(...r.map(c=>h('tr',{},h('td',{},c.name),h('td',{class:'ltr'},faDigits(c.phone)),h('td',{},fa(c.visits)))))}
+// ---- Business builder (Voice-to-Business V1): understand → preview → save; then publish and share ----
+const BERR={no_ops:'چیزی برای تغییر نفهمیدم.',missing_duration:'مدت یکی از خدمات گفته نشده.',missing_price:'قیمت یکی از خدمات گفته نشده.',module_not_ready:'این بخش هنوز آماده نیست.',service_not_found:'خدمتی با این نام پیدا نشد.',bad_hours:'ساعت کاری درست نیست.',nothing_to_publish:'برای انتشار حداقل یک خدمت با ساعت کاری، یا یک محصول فعال لازم است.',bad_text:'متن خالی یا خیلی طولانی است.',price_too_low:'قیمت محصول فعال حداقل ۱٬۰۰۰ تومان است.'};
+const bErr=e=>BERR[e.code]||errText(e);
+let bOps=[],bPending=[];
+const DAYS_FA={6:'شنبه',0:'یکشنبه',1:'دوشنبه',2:'سه‌شنبه',3:'چهارشنبه',4:'پنجشنبه',5:'جمعه'};
+async function build(){$('#bm').textContent='';await sfBox()}
+async function sfBox(){const s=await call('/api/admin/storefront'),box=$('#sfbox');
+ box.replaceChildren(h('p',{},'وضعیت: ',h('b',{},s.live?'منتشر شده ✅':'منتشر نشده')),
+  h('p',{class:'ltr'},h('a',{href:s.url,target:'_blank',rel:'noopener'},s.url)),
+  h('div',{class:'row'},
+   s.live?h('button',{class:'btn g sm',type:'button',onclick:async()=>{await call('/api/admin/storefront/unpublish',{method:'POST',body:{}});sfBox()}},'برداشتن از انتشار')
+     :h('button',{class:'btn sm',type:'button',onclick:async()=>{try{await call('/api/admin/storefront/publish',{method:'POST',body:{}});sfBox()}catch(e){$('#bm').className='msg err';$('#bm').textContent=bErr(e)}}},'انتشار'),
+   h('button',{class:'btn g sm',type:'button',onclick:async()=>{try{await navigator.clipboard.writeText(s.url)}catch{prompt('لینک:',s.url)}}},'کپی لینک'),
+   h('a',{class:'btn g sm',href:s.share.whatsapp,target:'_blank',rel:'noopener'},'واتس‌اپ'),
+   h('a',{class:'btn g sm',href:s.share.telegram,target:'_blank',rel:'noopener'},'تلگرام')),
+  h('p',{class:'sub sm'},'برای استوری اینستاگرام: لینک را کپی کنید و با برچسب «لینک» در استوری بگذارید.'))}
+$('#bmic').onclick=()=>{const m=$('#bm');m.className='msg';
+ if(!voiceSupported()){m.textContent='مرورگر شما تشخیص گفتار ندارد؛ لطفاً بنویسید.';return}
+ if(!voiceAllowed()){if(!confirm(VOICE_CONSENT))return;allowVoice()}
+ const base=$('#bt').value?$('#bt').value+' ':'';
+ listen({onStart:()=>{m.textContent='در حال شنیدن…'},onText:t=>{$('#bt').value=base+t},onEnd:()=>{m.textContent=''},onError:e=>{m.className='msg err';m.textContent=e}})};
+function planView(r){bOps=r.ops;bPending=r.pending||[];$('#bplan').hidden=false;$('#bpv').hidden=true;
+ $('#bsum').replaceChildren(...(r.summary.length?r.summary.map(x=>h('li',{},x)):[h('li',{},'هنوز تغییری نفهمیدم.')]));
+ $('#bnotes').replaceChildren(...r.notes.map(n=>h('p',{class:'sub sm'},'ℹ️ '+n)));
+ $('#bq').replaceChildren(...r.questions.map(q=>h('p',{class:'msg'},'❓ '+q+' (جواب را بالا بنویسید یا بگویید و «بفهم» را بزنید)')));
+ $('#bapply').disabled=!bOps.length;$('#bprev').disabled=!bOps.length}
+$('#bgo').onclick=async()=>{const m=$('#bm');m.className='msg';m.textContent='';
+ try{const r=await call('/api/admin/builder/interpret',{method:'POST',body:{text:$('#bt').value,pending:bPending}});planView(r)}catch(e){m.className='msg err';m.textContent=bErr(e)}};
+function pvView(s){const box=$('#bpv');box.hidden=false;box.style.borderTop=`6px solid ${s.theme.colors.primary}`;
+ const hours=[...new Map(s.staff.flatMap(st=>st.hours).map(x=>[x.weekday,x])).values()].sort((a,b)=>((a.weekday+1)%7)-((b.weekday+1)%7));
+ box.replaceChildren(h('h3',{},s.profile.name+(s.profile.city?' — '+s.profile.city:'')),
+  s.services.length?h('ul',{},...s.services.map(x=>h('li',{},`${x.name}: ${toman(x.price)}، ${fa(x.durationMin)} دقیقه`))):'',
+  s.products.length?h('ul',{},...s.products.map(p=>h('li',{},`${p.title}: ${p.variants.map(v=>toman(v.price)).join(' / ')}`))):'',
+  hours.length?h('p',{class:'sub sm'},'ساعت کاری: '+hours.map(x=>`${DAYS_FA[x.weekday]} ${faDigits(x.start)}–${faDigits(x.end)}`).join('، ')):'',
+  s.staff.length?h('p',{class:'sub sm'},'همکاران: '+s.staff.map(x=>x.name).join('، ')):'',
+  h('p',{class:'sub sm'},'این فقط پیش‌نمایش است؛ هنوز چیزی ذخیره نشده.'))}
+$('#bprev').onclick=async()=>{const m=$('#bm');m.className='msg';m.textContent='';
+ try{const r=await call('/api/admin/builder/preview',{method:'POST',body:{ops:bOps}});pvView(r.storefront)}catch(e){m.className='msg err';m.textContent=bErr(e)}};
+$('#bapply').onclick=async()=>{const m=$('#bm');m.className='msg';m.textContent='';
+ try{const r=await call('/api/admin/builder/apply',{method:'POST',body:{ops:bOps}});pvView(r.storefront);$('#bpv').lastChild.textContent='ذخیره شد ✅';$('#bplan').hidden=true;bOps=[];$('#bt').value='';await sfBox();m.className='msg ok';m.textContent='ذخیره شد ✅'}
+ catch(e){m.className='msg err';m.textContent=bErr(e)}};
 // ---- Products (C1a): owner edits, staff reads ----
 const PSTAT={draft:'پیش‌نویس',active:'فعال',archived:'بایگانی'},PREASON={initial:'موجودی اول',manual:'ورود کالا / دستی',correction:'اصلاح شمارش',damaged:'آسیب‌دیده',returned:'مرجوعی',reserve:'رزرو سفارش',release:'آزادسازی',sell:'فروش'};
 const PERR={bad_product:'نام محصول باید ۲ تا ۱۲۰ حرف باشد.',bad_variant:'تنوع‌ها درست نیست (اگر بیش از یک تنوع دارید، هر کدام نام جدا لازم دارد).',bad_price:'قیمت باید عدد صحیح به تومان باشد.',price_too_low:'برای فروش، قیمت هر تنوع فعال حداقل ۱٬۰۰۰ تومان است.',nothing_to_sell:'محصول فعال حداقل یک تنوع فعال لازم دارد.',duplicate_sku:'این کد کالا تکراری است.',bad_quantity:'تعداد را درست وارد کنید.',below_reserved:'این مقدار کمتر از تعدادی است که برای سفارش‌های پرداخت‌نشده نگه داشته شده.',stock_not_tracked:'برای این تنوع موجودی شمرده نمی‌شود.',product_not_found:'این محصول پیدا نشد.',variant_not_found:'این تنوع پیدا نشد.'};
