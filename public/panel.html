@@ -98,6 +98,11 @@
  <div class="card"><div class="row"><h2 style="margin:0">گالری</h2><small class="sub" id="i-gn" style="margin:0"></small></div><p class="sub sm">عکس‌های ۴ به ۳ از فضا و نمونه‌کار.</p><p class="msg" id="im-gallery" role="status"></p><div class="ph-grid" id="i-gal"></div></div>
  <div class="card"><h2>عکس همکاران</h2><p class="sub sm">مربع؛ کنار نام همکار در صفحهٔ رزرو.</p><p class="msg" id="im-staff" role="status"></p><div id="i-staff"></div></div>
 </section>
+<section id="v-agent" hidden>
+ <div class="card"><h2>درخواست‌های منتظر تأیید</h2><p class="sub sm">کارهای حساس (مثل بازپرداخت) که Agentها یا سیستم‌های متصل درخواست کرده‌اند، فقط با تأیید شما انجام می‌شوند.</p><p class="msg" id="ag-m" role="alert"></p><div id="ag-pending"></div></div>
+ <div class="card"><h2>بازپرداخت‌های دستی</h2><p class="sub sm">این مبلغ‌ها را از پنل درگاه به مشتری برگردانید و بعد اینجا «انجام شد» بزنید.</p><div id="ag-refunds"></div></div>
+ <div class="card"><h2>گزارش فعالیت</h2><p class="sub sm">هر اقدام Agentها، کلیدهای API و کارهای حساس مدیر. متن پیام‌ها ذخیره نمی‌شود.</p><div class="tw"><table><thead><tr><th>زمان</th><th>انجام‌دهنده</th><th>اقدام</th><th>نتیجه</th></tr></thead><tbody id="ag-rows"></tbody></table></div><button class="btn g sm" id="ag-more" type="button" hidden>موارد قدیمی‌تر</button></div>
+</section>
 <section id="v-cust" hidden><div class="card"><h2>مشتریان</h2><div class="tw"><table><thead><tr><th>نام</th><th>موبایل</th><th>تعداد نوبت</th></tr></thead><tbody id="crows"></tbody></table></div></div></section>
 </main>
 </div>
@@ -107,13 +112,14 @@ import {loadMap,nodeMarker,locate,DEFAULT_CENTER} from '/assets/map.js';
 import {resizeForUpload,toBase64,privateImageUrl,ACCEPT,PhotoError} from '/assets/photo.js';
 let token=null,me=null,date=null;try{token=sessionStorage.getItem('ny-tok')}catch{}
 const ST={confirmed:'تأییدشده',cancelled:'لغو',completed:'انجام‌شده',no_show:'حضور نیافت'};
-const TAB=[['v-day','نوبت‌ها'],['v-pay','پرداخت‌ها'],['v-rev','نظرات'],['v-svc','خدمات'],['v-set','تنظیمات'],['v-staff','همکاران'],['v-img','عکس‌ها'],['v-cust','مشتریان']];
+const TAB=[['v-day','نوبت‌ها'],['v-pay','پرداخت‌ها'],['v-rev','نظرات'],['v-svc','خدمات'],['v-set','تنظیمات'],['v-staff','همکاران'],['v-img','عکس‌ها'],['v-cust','مشتریان'],['v-agent','تأییدها و فعالیت']];
+const OWNER_ONLY=new Set(['v-agent']);
 const call=(p,o={})=>api(p,{...o,token}).catch(e=>{if(e.status===401){logout(true)}throw e});
-function show(id){for(const [k] of TAB)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===id));({'v-day':day,'v-pay':pay,'v-rev':revs,'v-svc':svcs,'v-set':sets,'v-staff':staffs,'v-img':imgs,'v-cust':custs})[id]()}
+function show(id){for(const [k] of TAB)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===id));({'v-day':day,'v-pay':pay,'v-rev':revs,'v-svc':svcs,'v-set':sets,'v-staff':staffs,'v-img':imgs,'v-cust':custs,'v-agent':agents})[id]()}
 function logout(expired){token=null;try{sessionStorage.removeItem('ny-tok')}catch{}$('#app').hidden=$('#who').hidden=true;$('#login').hidden=false;if(expired)$('#lm').textContent='نشست شما تمام شد؛ دوباره وارد شوید.'}
 async function boot(){try{me=await call('/api/admin/me')}catch{return logout()}
  $('#login').hidden=true;$('#app').hidden=$('#who').hidden=false;$('#bn').textContent=me.business.name;
- date=todayIn(me.business.timezone);const tb=$('#tabs');tb.replaceChildren(...TAB.map(([k,t])=>h('button',{class:'chip',role:'tab','data-k':k,'aria-pressed':'false',onclick:()=>show(k)},t)));show('v-day');
+ date=todayIn(me.business.timezone);const tb=$('#tabs');tb.replaceChildren(...TAB.filter(([k])=>!OWNER_ONLY.has(k)||me.role==='owner').map(([k,t])=>h('button',{class:'chip',role:'tab','data-k':k,'aria-pressed':'false',onclick:()=>show(k)},t)));show('v-day');
  const sv=await call('/api/admin/services');$('#as').replaceChildren(...sv.filter(s=>s.active).map(s=>h('option',{value:s.id},s.name)))}
 // Two ways in: password, or a one-time SMS code. The code answer never says whether the number has an account.
 let lmode='pw',codeSent=false;
@@ -138,7 +144,29 @@ async function day(){const r=await call('/api/admin/bookings?date='+date);$('#dh
  const tb=$('#rows');tb.replaceChildren();$('#empty').hidden=r.bookings.length>0;
  for(const b of r.bookings){const acts=h('td',{});
   if(b.status==='confirmed'){acts.append(h('button',{class:'btn sm',onclick:()=>setSt(b.id,'completed')},'انجام شد'),' ',h('button',{class:'btn g sm',onclick:()=>setSt(b.id,'no_show')},'نیامد'),' ',h('button',{class:'btn g sm',onclick:()=>setSt(b.id,'cancelled')},'لغو'))}
-  tb.append(h('tr',{},h('td',{},faDigits(b.time)),h('td',{},h('b',{},b.customer),h('br'),h('small',{class:'ltr'},faDigits(b.phone))),h('td',{},b.service),h('td',{},b.staff),h('td',{},h('span',{class:'tag '+b.status},ST[b.status]),b.pay_status==='pending'?h('span',{class:'tag'},' منتظر بیعانه'):''),acts))}}
+  tb.append(h('tr',{},h('td',{},faDigits(b.time)),h('td',{},h('b',{},b.customer),h('br'),h('small',{class:'ltr'},faDigits(b.phone))),h('td',{},b.service),h('td',{},b.staff),h('td',{},h('span',{class:'tag '+b.status},ST[b.status]),b.pay_status==='pending'?h('span',{class:'tag'},' منتظر بیعانه'):'',b.refund_status?h('span',{class:'tag'},b.refund_status==='done'?' بیعانه برگشت داده شد':' بازپرداخت دستی'):''),acts))
+  if(b.status==='cancelled'&&b.pay_status==='paid'&&!b.refund_status&&me.role==='owner')acts.append(h('button',{class:'btn g sm',onclick:()=>refund(b)},'برگرداندن بیعانه'))}}
+async function refund(b){if(!confirm(`بیعانهٔ نوبت ${b.customer} به‌طور کامل به مشتری برگردانده شود؟`))return;
+ try{const r=await call(`/api/admin/bookings/${b.id}/refund`,{method:'POST',body:{}});$('#am').className='msg ok';$('#am').textContent=r.status==='done'?'بیعانه برگشت داده شد ✅':'ثبت شد؛ مبلغ را از پنل درگاه برگردانید و در بخش «تأییدها و فعالیت» تأیید کنید.';day()}catch(e){$('#am').className='msg err';$('#am').textContent=errText(e)}}
+// Approvals, manual refunds and the activity log (owner only).
+const ACTOR={customer:'مشتری',owner:'مدیر',staff:'همکار',api_key:'کلید API',agent:'Agent',system:'سیستم'};
+const OUTC={ok:'انجام شد',denied:'بدون دسترسی',error:'خطا',pending_approval:'منتظر تأیید',approved:'تأیید شد',rejected:'رد شد'};
+const TOOL={refund_deposit:'بازپرداخت بیعانه',search_businesses:'جست‌وجوی کسب‌وکار',get_availability:'ساعت‌های خالی',get_business_info:'اطلاعات کسب‌وکار',list_customer_bookings:'نوبت‌های مشتری',prepare_booking:'پیش‌نویس رزرو',commit_booking:'ثبت نوبت',prepare_reschedule:'پیش‌نویس جابه‌جایی',commit_reschedule:'جابه‌جایی نوبت',prepare_cancel:'پیش‌نویس لغو',commit_cancel:'لغو نوبت',list_bookings:'فهرست نوبت‌ها',request_approval:'درخواست تأیید',ai_understand:'فهم پیام با هوش مصنوعی'};
+let agBefore=null;
+async function agents(){const m=$('#ag-m');m.className='msg';m.textContent='';agBefore=null;$('#ag-rows').replaceChildren();
+ try{const [pend,refs]=await Promise.all([call('/api/admin/approvals?status=pending'),call('/api/admin/refunds')]);
+  $('#ag-pending').replaceChildren(...(pend.length?pend.map(a=>h('div',{class:'row',style:'justify-content:space-between;align-items:center;border-bottom:1px solid var(--line,#eee);padding:8px 0'},h('div',{},h('b',{},a.summary),h('br'),h('small',{class:'sub'},`درخواست از ${a.requestedBy} · ${when(a.createdMs)}`)),h('div',{},h('button',{class:'btn sm',onclick:()=>decide(a.id,'approve')},'تأیید'),' ',h('button',{class:'btn g sm',onclick:()=>decide(a.id,'reject')},'رد')))):[h('p',{class:'sub'},'درخواستی منتظر تأیید نیست.')]));
+  const man=refs.filter(r=>r.status==='manual');
+  $('#ag-refunds').replaceChildren(...(man.length?man.map(r=>h('div',{class:'row',style:'justify-content:space-between;align-items:center;padding:6px 0'},h('span',{},`نوبت ${fa(r.bookingId)} · ${toman(r.amountToman)}`),h('button',{class:'btn sm',onclick:()=>refundDone(r.id)},'انجام شد'))):[h('p',{class:'sub'},'موردی نیست.')]));
+  await moreActivity()}catch(e){m.className='msg err';m.textContent=errText(e)}}
+async function moreActivity(){const r=await call('/api/admin/activity'+(agBefore?`?before=${agBefore}`:''));agBefore=r.nextBefore;$('#ag-more').hidden=!r.nextBefore;
+ $('#ag-rows').append(...r.events.map(e=>h('tr',{},h('td',{},when(e.createdMs)),h('td',{},ACTOR[e.actorType]||e.actorType,e.agent?` (${e.agent})`:''),h('td',{},TOOL[e.tool]||e.tool),h('td',{},h('span',{class:'tag'+(e.outcome==='ok'||e.outcome==='approved'?' completed':e.outcome==='error'||e.outcome==='denied'?' cancelled':'')},OUTC[e.outcome]||e.outcome)))));
+ if(!r.events.length&&!$('#ag-rows').children.length)$('#ag-rows').append(h('tr',{},h('td',{colspan:'4',class:'sub'},'هنوز فعالیتی ثبت نشده است.')))}
+$('#ag-more').onclick=()=>moreActivity().catch(e=>{$('#ag-m').className='msg err';$('#ag-m').textContent=errText(e)});
+async function decide(id,d){if(d==='approve'&&!confirm('این درخواست اجرا شود؟'))return;const m=$('#ag-m');
+ try{const r=await call(`/api/admin/approvals/${id}/decide`,{method:'POST',body:{decision:d}});await agents();m.className=r.status==='failed'?'msg err':'msg ok';m.textContent=r.status==='approved'?'انجام شد ✅':r.status==='rejected'?'رد شد.':errText(Object.assign(new Error(r.result?.message||''),{code:r.result?.error}))}catch(e){m.className='msg err';m.textContent=errText(e)}}
+async function refundDone(id){if(!confirm('مبلغ را از پنل درگاه به مشتری برگرداندید؟'))return;
+ try{await call(`/api/admin/refunds/${id}/done`,{method:'POST',body:{}});agents()}catch(e){$('#ag-m').className='msg err';$('#ag-m').textContent=errText(e)}}
 async function setSt(id,s){try{await call(`/api/admin/bookings/${id}/status`,{method:'POST',body:{status:s}});day()}catch(e){$('#am').className='msg err';$('#am').textContent=errText(e)}}
 $('#prev').onclick=()=>{date=addDays(date,-1);day()};$('#next').onclick=()=>{date=addDays(date,1);day()};$('#today').onclick=()=>{date=todayIn(me.business.timezone);day()};
 $('#af').onsubmit=async e=>{e.preventDefault();const m=$('#am');m.className='msg';m.textContent='';

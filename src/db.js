@@ -115,6 +115,19 @@ CREATE TABLE IF NOT EXISTS refunds(
   status TEXT NOT NULL CHECK(status IN('pending','manual','done')), gateway_ref TEXT, reason TEXT, actor TEXT NOT NULL,
   created_ms INTEGER NOT NULL, done_ms INTEGER);
 CREATE INDEX IF NOT EXISTS ix_refunds_business ON refunds(business_id, created_ms);
+-- Agent activity log: every tool call and sensitive action (customer, owner, API key, agent). No message text or secrets.
+CREATE TABLE IF NOT EXISTS agent_events(
+  id INTEGER PRIMARY KEY, business_id INTEGER REFERENCES businesses(id), actor_type TEXT NOT NULL, actor_id TEXT NOT NULL DEFAULT '',
+  agent TEXT NOT NULL DEFAULT '', tool TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '', risk INTEGER NOT NULL DEFAULT 1,
+  outcome TEXT NOT NULL, detail TEXT, approval_id INTEGER, cost_micros INTEGER NOT NULL DEFAULT 0, created_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_agent_events_business ON agent_events(business_id, id);
+-- Human approval queue for Level 3 actions. Executed once, by the owner's approve click.
+CREATE TABLE IF NOT EXISTS approvals(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), action TEXT NOT NULL, args TEXT NOT NULL,
+  summary TEXT NOT NULL, requested_by TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN('pending','approved','rejected','expired','failed')),
+  decided_by TEXT, decided_ms INTEGER, result TEXT, created_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_approvals_business ON approvals(business_id, status, id);
 -- Marketplace taxonomy (platform-wide reference data): main category (parent_id NULL) → subcategory → catalog service.
 -- legacy_code maps the old businesses.category codes. regulated = needs a licence check before a "verified" badge.
 CREATE TABLE IF NOT EXISTS categories(

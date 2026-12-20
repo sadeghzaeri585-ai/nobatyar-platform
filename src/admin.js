@@ -15,7 +15,8 @@ export function adminBookings(db, user, date) {
   const d = date || utcMsToLocal(Date.now(), b.timezone).date;
   if (!isDate(d)) throw bad('bad_date', 'date must be YYYY-MM-DD');
   const from = localToUtcMs(d, 0, b.timezone), to = localToUtcMs(d, 24 * 60, b.timezone);
-  const rows = db.prepare(`SELECT bk.id, bk.status, bk.pay_status, bk.channel, bk.start_ms, bk.end_ms, s.name service, s.price, st.name staff, c.name customer, c.phone
+  const rows = db.prepare(`SELECT bk.id, bk.status, bk.pay_status, bk.channel, bk.start_ms, bk.end_ms, s.name service, s.price, st.name staff, c.name customer, c.phone,
+        (SELECT rf.status FROM refunds rf WHERE rf.booking_id=bk.id ORDER BY rf.id DESC LIMIT 1) refund_status
       FROM bookings bk JOIN services s ON s.id=bk.service_id JOIN staff st ON st.id=bk.staff_id JOIN customers c ON c.id=bk.customer_id
       WHERE bk.business_id=? AND bk.start_ms>=? AND bk.start_ms<? AND bk.pay_status NOT IN ('failed','expired') ORDER BY bk.start_ms`).all(user.businessId, from, to);
   const active = rows.filter(r => r.status !== 'cancelled');

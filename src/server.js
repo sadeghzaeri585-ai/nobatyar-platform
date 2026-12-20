@@ -29,6 +29,9 @@ import { listRefunds, markRefundDone, refundDeposit } from './payments/refunds.j
 import { bookingWhatsAppLink, notifyCancel, notifyConfirmation, runDueReminders, runReviewRequests } from './notifier.js';
 import { makeAssistant } from './assistant/engine.js';
 import { withIdempotency } from './idempotency.js';
+import { listEvents, logEvent } from './agents/audit.js';
+import { makeApprovals } from './agents/approvals.js';
+import { bad } from './errors.js';
 
 // Fixed allowlist of static files (no path traversal possible).
 const PUB = fileURLToPath(new URL('../public/', import.meta.url));
@@ -98,6 +101,14 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
     await notifyConfirmation(db, adapters, business, booking, token, baseUrl, now());
     return { ...publicView(booking), token, whatsapp: bookingWhatsAppLink(business, booking) };
   }
+  // Level 3 actions that an agent or API key may ask for; they run only after the owner approves in the panel.
+  const approvals = makeApprovals(db, {
+    refund_deposit: {
+      validate: a => { if (!(Number.isInteger(Number(a.bookingId)) && Number(a.bookingId) > 0)) throw bad('bad_args', 'bookingId is required'); },
+      summary: a => `بازپرداخت کامل بیعانهٔ نوبت ${Number(a.bookingId)}${a.reason ? ` — ${String(a.reason).slice(0, 120)}` : ''}`,
+      run: (a, ctx) => refundDeposit(db, gateway, { businessId: ctx.businessId, bookingId: a.bookingId, reason: a.reason, actor: `approval:${ctx.approvalId}`, now: ctx.now }),
+    },
+  });
   // Customer assistant: always requires an OTP-verified phone for private data and changes, whatever bookingOtp says.
   const assistant = makeAssistant({ db, now, paymentsOn: !!gateway, placeBooking,
     afterCancel: b => notifyCancel(db, adapters, db.prepare('SELECT * FROM businesses WHERE id=?').get(b.business_id), b, now()) });
@@ -198,8 +209,19 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         // Deposit refunds: owner only, cancelled bookings only, whole deposit, at most once per payment.
         if (req.method === 'POST' && a === 'bookings' && parts[4] === 'refund') {
           admin.requireOwner(user);
-          return send(200, await refundDeposit(db, gateway, { businessId: user.businessId, bookingId: parts[3], reason: body.reason, actor: `owner:${user.id}`, now: now() }));
+          const ev = { businessId: user.businessId, actorType: 'owner', actorId: user.id, tool: 'refund_deposit', risk: 3, detail: { bookingId: Number(parts[3]) } };
+          try {
+            const r = await refundDeposit(db, gateway, { businessId: user.businessId, bookingId: parts[3], reason: body.reason, actor: `owner:${user.id}`, now: now() });
+            logEvent(db, { ...ev, outcome: 'ok', detail: { bookingId: r.bookingId, status: r.status }, now: now() });
+            return send(200, r);
+          } catch (e) { logEvent(db, { ...ev, outcome: 'error', detail: { bookingId: Number(parts[3]), error: e.code }, now: now() }); throw e; }
         }
+        if (a === 'approvals') { // Level 3 queue: only the owner sees and decides
+          admin.requireOwner(user);
+          if (req.method === 'GET' && !parts[3]) return send(200, approvals.list(user.businessId, { status: url.searchParams.get('status') || 'pending', now: now() }));
+          if (req.method === 'POST' && parts[4] === 'decide') return send(200, await approvals.decide({ businessId: user.businessId, id: parts[3], decision: body.decision, deciderId: user.id, now: now() }));
+        }
+        if (req.method === 'GET' && a === 'activity') { admin.requireOwner(user); return send(200, listEvents(db, user.businessId, { before: url.searchParams.get('before'), limit: url.searchParams.get('limit') })); }
         if (a === 'refunds') {
           admin.requireOwner(user);
           if (req.method === 'GET' && !parts[3]) return send(200, listRefunds(db, user.businessId));
@@ -291,6 +313,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   const server = http.createServer((req, res) => { handle(req, res).catch(e => { console.error(e); res.writeHead(500); res.end(); }); });
   return {
     server,
+    approvals, // for agents and API-key routes (and tests)
     runReminders: async () => {
       expirePending(db, now());
       reviews.autoComplete(db, now());
