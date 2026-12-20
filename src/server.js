@@ -38,6 +38,7 @@ import { aiProviderFromEnv, makeAiGateway } from './ai/gateway.js';
 import { bad } from './errors.js';
 import { holdView, pruneHolds, findLiveHold } from './holds.js';
 import { makeMcp, makePublicRegistry } from './mcp.js';
+import { listProducts, getProduct, saveProduct, adjustStock, stockHistory } from './products.js';
 
 // Fixed allowlist of static files (no path traversal possible).
 const PUB = fileURLToPath(new URL('../public/', import.meta.url));
@@ -331,6 +332,20 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
             return send(201, uploadImage(db, mediaDir, user, body, now()));
           }
           if ((req.method === 'DELETE' && parts[3] && !parts[4]) || (req.method === 'POST' && parts[4] === 'delete')) return send(200, removeImage(db, user, Number(parts[3])));
+        }
+        if (a === 'products') { // C1a: staff may read the catalogue; only the owner changes it
+          if (req.method === 'GET' && !parts[3]) return send(200, listProducts(db, user.businessId, { status: url.searchParams.get('status') || undefined }));
+          if (req.method === 'GET' && parts[3] && !parts[4]) return send(200, getProduct(db, user.businessId, parts[3]));
+          admin.requireOwner(user);
+          if (req.method === 'POST' && !parts[4]) {
+            const p = saveProduct(db, { businessId: user.businessId, actor: `owner:${user.id}`, now: now() }, parts[3] ? Number(parts[3]) : 0, body);
+            return send(parts[3] ? 200 : 201, p);
+          }
+        }
+        if (a === 'variants' && parts[3] && parts[4] === 'stock') {
+          admin.requireOwner(user);
+          if (req.method === 'GET') return send(200, stockHistory(db, user.businessId, parts[3], url.searchParams.get('limit')));
+          if (req.method === 'POST') return send(200, adjustStock(db, { businessId: user.businessId, actor: `owner:${user.id}`, now: now() }, parts[3], body));
         }
         if (req.method === 'GET' && a === 'customers') return send(200, admin.adminCustomers(db, user));
         if (req.method === 'GET' && a === 'payments') { admin.requireOwner(user); return send(200, paymentsReport(db, user, url.searchParams.get('days') || 30, now())); }

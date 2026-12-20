@@ -107,19 +107,35 @@
  <div class="card"><h2>بازپرداخت‌های دستی</h2><p class="sub sm">این مبلغ‌ها را از پنل درگاه به مشتری برگردانید و بعد اینجا «انجام شد» بزنید.</p><div id="ag-refunds"></div></div>
  <div class="card"><h2>گزارش فعالیت</h2><p class="sub sm">هر اقدام Agentها، کلیدهای API و کارهای حساس مدیر. متن پیام‌ها ذخیره نمی‌شود.</p><div class="tw"><table><thead><tr><th>زمان</th><th>انجام‌دهنده</th><th>اقدام</th><th>نتیجه</th></tr></thead><tbody id="ag-rows"></tbody></table></div><button class="btn g sm" id="ag-more" type="button" hidden>موارد قدیمی‌تر</button></div>
 </section>
+<section id="v-prod" hidden><div class="card"><div class="row"><h2>محصولات</h2><button class="btn sm" id="pnew" type="button" data-owner>محصول تازه</button></div><p class="sub">کالایی که می‌فروشید. قیمت و موجودی برای هر تنوع (مثلاً رنگ یا سایز) جداست. «پیش‌نویس» به مشتری نشان داده نمی‌شود.</p>
+ <div class="chips" id="pflt" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div><div id="plist"></div><p class="msg" id="plm" role="alert"></p></div>
+ <div class="card" id="pform" hidden><h2 id="pfh">محصول تازه</h2><form id="prf" novalidate>
+  <label>نام محصول<input id="pft" maxlength="120" required></label>
+  <label>توضیح<textarea id="pfd" maxlength="2000" rows="3"></textarea></label>
+  <label>وضعیت<select id="pfs"><option value="draft">پیش‌نویس</option><option value="active">فعال (قابل فروش)</option><option value="archived">بایگانی</option></select></label>
+  <div class="tw"><table><thead><tr><th>تنوع</th><th>کد کالا</th><th>قیمت (تومان)</th><th>موجودی اول</th><th>شمارش موجودی</th><th>فعال</th></tr></thead><tbody id="pfv"></tbody></table></div>
+  <div class="row" style="margin-top:10px"><button class="btn g sm" type="button" id="pfadd">افزودن تنوع</button><span><button class="btn g sm" type="button" id="pfx">انصراف</button> <button class="btn sm" type="submit">ذخیره</button></span></div>
+  <p class="msg" id="pfm" role="alert"></p></form></div>
+ <div class="card" id="pstock" hidden><h2 id="psh">موجودی</h2><form id="psf" novalidate><div class="row" style="align-items:flex-end">
+  <label>تغییر<select id="psk"><option value="delta">اضافه/کم کردن</option><option value="count">شمارش (تعداد واقعی)</option></select></label>
+  <label>تعداد<input id="psn" class="ltr" inputmode="numeric" required></label>
+  <label>دلیل<select id="psr"><option value="manual">ورود کالا / دستی</option><option value="correction">اصلاح شمارش</option><option value="damaged">آسیب‌دیده</option><option value="returned">مرجوعی</option></select></label>
+  <label>یادداشت<input id="psnote" maxlength="200"></label><button class="btn sm" type="submit">ثبت</button></div></form>
+  <p class="msg" id="psm" role="alert"></p><div class="tw"><table><thead><tr><th>زمان</th><th>تغییر</th><th>بعد از آن</th><th>دلیل</th><th>یادداشت</th></tr></thead><tbody id="psrows"></tbody></table></div></div>
+</section>
 <section id="v-cust" hidden><div class="card"><h2>مشتریان</h2><div class="tw"><table><thead><tr><th>نام</th><th>موبایل</th><th>تعداد نوبت</th></tr></thead><tbody id="crows"></tbody></table></div></div></section>
 </main>
 </div>
 <script type="module">
-import {$,h,api,fa,toman,jalali,jalaliShort,todayIn,addDays,timeIn,faDigits,errText,stars,avg1,jdate,REPORT_REASONS} from '/assets/shared.js';
+import {$,h,api,fa,toman,jalali,jalaliShort,todayIn,addDays,timeIn,faDigits,latinDigits,errText,stars,avg1,jdate,REPORT_REASONS} from '/assets/shared.js';
 import {loadMap,nodeMarker,locate,DEFAULT_CENTER} from '/assets/map.js';
 import {resizeForUpload,toBase64,privateImageUrl,ACCEPT,PhotoError} from '/assets/photo.js';
 let token=null,me=null,date=null;try{token=sessionStorage.getItem('ny-tok')}catch{}
 const ST={confirmed:'تأییدشده',cancelled:'لغو',completed:'انجام‌شده',no_show:'حضور نیافت'};
-const TAB=[['v-day','نوبت‌ها'],['v-pay','پرداخت‌ها'],['v-rev','نظرات'],['v-svc','خدمات'],['v-set','تنظیمات'],['v-staff','همکاران'],['v-img','عکس‌ها'],['v-cust','مشتریان'],['v-agent','تأییدها و فعالیت']];
+const TAB=[['v-day','نوبت‌ها'],['v-pay','پرداخت‌ها'],['v-rev','نظرات'],['v-svc','خدمات'],['v-prod','محصولات'],['v-set','تنظیمات'],['v-staff','همکاران'],['v-img','عکس‌ها'],['v-cust','مشتریان'],['v-agent','تأییدها و فعالیت']];
 const OWNER_ONLY=new Set(['v-agent']);
 const call=(p,o={})=>api(p,{...o,token}).catch(e=>{if(e.status===401){logout(true)}throw e});
-function show(id){for(const [k] of TAB)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===id));({'v-day':day,'v-pay':pay,'v-rev':revs,'v-svc':svcs,'v-set':sets,'v-staff':staffs,'v-img':imgs,'v-cust':custs,'v-agent':agents})[id]()}
+function show(id){for(const [k] of TAB)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===id));({'v-day':day,'v-pay':pay,'v-rev':revs,'v-svc':svcs,'v-prod':prods,'v-set':sets,'v-staff':staffs,'v-img':imgs,'v-cust':custs,'v-agent':agents})[id]()}
 function logout(expired){token=null;try{sessionStorage.removeItem('ny-tok')}catch{}$('#app').hidden=$('#who').hidden=true;$('#login').hidden=false;if(expired)$('#lm').textContent='نشست شما تمام شد؛ دوباره وارد شوید.'}
 async function boot(){try{me=await call('/api/admin/me')}catch{return logout()}
  $('#login').hidden=true;$('#app').hidden=$('#who').hidden=false;$('#bn').textContent=me.business.name;
@@ -309,6 +325,41 @@ async function imgs(){
    h('div',{class:'ph-grid'},...mine.map(i=>photoCard(i,R.staff,'im-staff')),picker('staff',s.id,mine.some(i=>i.status!=='rejected')?'عکس تازهٔ '+s.name:'عکس '+s.name,'im-staff')))}):[h('p',{class:'empty'},'هنوز همکاری ثبت نشده؛ از بخش «همکاران» اضافه کنید.')]));
  if(!owner)$('#v-img').querySelectorAll('.ph-up,.ph button').forEach(e=>e.hidden=true)}
 async function custs(){const r=await call('/api/admin/customers'),tb=$('#crows');tb.replaceChildren(...r.map(c=>h('tr',{},h('td',{},c.name),h('td',{class:'ltr'},faDigits(c.phone)),h('td',{},fa(c.visits)))))}
+// ---- Products (C1a): owner edits, staff reads ----
+const PSTAT={draft:'پیش‌نویس',active:'فعال',archived:'بایگانی'},PREASON={initial:'موجودی اول',manual:'ورود کالا / دستی',correction:'اصلاح شمارش',damaged:'آسیب‌دیده',returned:'مرجوعی',reserve:'رزرو سفارش',release:'آزادسازی',sell:'فروش'};
+const PERR={bad_product:'نام محصول باید ۲ تا ۱۲۰ حرف باشد.',bad_variant:'تنوع‌ها درست نیست (اگر بیش از یک تنوع دارید، هر کدام نام جدا لازم دارد).',bad_price:'قیمت باید عدد صحیح به تومان باشد.',price_too_low:'برای فروش، قیمت هر تنوع فعال حداقل ۱٬۰۰۰ تومان است.',nothing_to_sell:'محصول فعال حداقل یک تنوع فعال لازم دارد.',duplicate_sku:'این کد کالا تکراری است.',bad_quantity:'تعداد را درست وارد کنید.',below_reserved:'این مقدار کمتر از تعدادی است که برای سفارش‌های پرداخت‌نشده نگه داشته شده.',stock_not_tracked:'برای این تنوع موجودی شمرده نمی‌شود.',product_not_found:'این محصول پیدا نشد.',variant_not_found:'این تنوع پیدا نشد.'};
+const pErr=e=>PERR[e.code]||errText(e);
+let pfilter='',pediting=0,pstockV=null;
+const owner=()=>me.role==='owner';
+async function prods(){$('#pnew').hidden=!owner();
+ $('#pflt').replaceChildren(...[['','همه'],['active','فعال'],['draft','پیش‌نویس'],['archived','بایگانی']].map(([k,t])=>h('button',{class:'chip',type:'button','aria-pressed':String(pfilter===k),onclick:()=>{pfilter=k;prods()}},t)));
+ const list=await call('/api/admin/products'+(pfilter?'?status='+pfilter:'')),box=$('#plist');box.replaceChildren();
+ if(!list.length)box.append(h('p',{class:'sub'},pfilter?'محصولی با این وضعیت نیست.':'هنوز محصولی ثبت نشده.'));
+ for(const p of list){const rows=p.variants.filter(v=>v.active||v.onHand).map(v=>h('tr',{},h('td',{},v.label||'—',v.active?'':' (خاموش)'),h('td',{},toman(v.price)),h('td',{},v.trackStock?fa(v.available):'نامحدود'),h('td',{},v.reserved?fa(v.reserved):'—'),
+   h('td',{},owner()&&v.trackStock?h('button',{class:'btn g sm',type:'button',onclick:()=>stockOpen(p,v)},'موجودی'):'')));
+  box.append(h('div',{class:'card'},h('div',{class:'row'},h('div',{},h('b',{},p.title),' ',h('span',{class:'tag '+(p.status==='active'?'confirmed':p.status==='archived'?'cancelled':'pending')},PSTAT[p.status])),owner()?h('button',{class:'btn g sm',type:'button',onclick:()=>pedit(p)},'ویرایش'):''),
+   h('div',{class:'tw'},h('table',{},h('thead',{},h('tr',{},h('th',{},'تنوع'),h('th',{},'قیمت'),h('th',{},'قابل فروش'),h('th',{},'نگه‌داشته'),h('th',{}))),h('tbody',{},...rows)))))}}
+function vrow(v){const isNew=!v?.id;const tr=h('tr',{'data-id':v?.id||''},
+  h('td',{},h('input',{value:v?.label||'',maxlength:40,'aria-label':'نام تنوع',placeholder:'مثلاً مشکی، L'})),
+  h('td',{},h('input',{value:v?.sku||'',maxlength:40,class:'ltr','aria-label':'کد کالا'})),
+  h('td',{},h('input',{value:v?v.price:'',class:'ltr',inputmode:'numeric','aria-label':'قیمت'})),
+  h('td',{},isNew?h('input',{value:'0',class:'ltr',inputmode:'numeric','aria-label':'موجودی اول'}):fa(v.onHand)),
+  h('td',{},h('input',{type:'checkbox',checked:v?v.trackStock:true,'aria-label':'شمارش موجودی',style:'width:22px;min-height:22px'})),
+  h('td',{},h('input',{type:'checkbox',checked:v?v.active:true,'aria-label':'فعال',style:'width:22px;min-height:22px'})));return tr}
+function pedit(p){pediting=p?.id||0;$('#pform').hidden=false;$('#pstock').hidden=true;$('#pfh').textContent=p?'ویرایش '+p.title:'محصول تازه';$('#pft').value=p?.title||'';$('#pfd').value=p?.description||'';$('#pfs').value=p?.status||'draft';$('#pfm').textContent='';
+ $('#pfv').replaceChildren(...(p?p.variants.map(vrow):[vrow(null)]));$('#pft').focus()}
+$('#pnew').onclick=()=>pedit(null);$('#pfadd').onclick=()=>$('#pfv').append(vrow(null));$('#pfx').onclick=()=>{$('#pform').hidden=true};
+$('#prf').onsubmit=async e=>{e.preventDefault();const m=$('#pfm');m.className='msg';m.textContent='';
+ const variants=[...$('#pfv').children].map(tr=>{const i=tr.querySelectorAll('input'),id=+tr.dataset.id||0;const v={label:i[0].value,sku:i[1].value,price:latinDigits(i[2].value).replace(/[,٬،\s]/g,'')};
+  if(id){v.id=id;v.trackStock=i[3].checked;v.active=i[4].checked}else{v.initialStock=latinDigits(i[3].value)||'0';v.trackStock=i[4].checked;v.active=i[5].checked}return v});
+ try{await call('/api/admin/products'+(pediting?'/'+pediting:''),{method:'POST',body:{title:$('#pft').value,description:$('#pfd').value,status:$('#pfs').value,variants}});$('#pform').hidden=true;await prods();$('#plm').className='msg ok';$('#plm').textContent='ذخیره شد ✅'}
+ catch(x){m.className='msg err';m.textContent=pErr(x)}};
+async function stockOpen(p,v){pstockV=v;$('#pform').hidden=true;$('#pstock').hidden=false;$('#psh').textContent=`موجودی ${p.title}${v.label?' — '+v.label:''} (در فروشگاه: ${fa(v.onHand)})`;$('#psm').textContent='';$('#psn').value='';
+ const r=await call(`/api/admin/variants/${v.id}/stock`);$('#psrows').replaceChildren(...r.map(x=>h('tr',{},h('td',{},jdate(x.createdMs)),h('td',{},h('bdi',{dir:'ltr'},faDigits((x.delta>0?'+':'')+x.delta))),h('td',{},fa(x.onHandAfter)),h('td',{},PREASON[x.reason]||x.reason),h('td',{},x.note||''))));$('#psn').focus()}
+$('#psf').onsubmit=async e=>{e.preventDefault();const m=$('#psm');m.className='msg';m.textContent='';const n=latinDigits($('#psn').value).trim();
+ const body={reason:$('#psr').value,note:$('#psnote').value,...($('#psk').value==='count'?{count:n}:{delta:n})};
+ try{const r=await call(`/api/admin/variants/${pstockV.id}/stock`,{method:'POST',body});await prods();const p=(await call('/api/admin/products')).find(p=>p.variants.some(v=>v.id===pstockV.id));
+  await stockOpen(p,p.variants.find(v=>v.id===pstockV.id));m.className='msg ok';m.textContent=r.changed?'ثبت شد ✅':'تغییری نبود.'}catch(x){m.className='msg err';m.textContent=pErr(x)}};
 // ---- Payments dashboard ----
 let pdays=30;
 const PST={paid:['پرداخت‌شده','--c-paid'],pending:['منتظر پرداخت','--c-pend'],failed:['ناموفق','--c-fail'],expired:['منقضی (پرداخت نشد)','--c-exp']};
