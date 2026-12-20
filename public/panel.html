@@ -133,6 +133,8 @@
   <div id="bpv" hidden class="card" style="margin-top:12px"></div></div>
  <div class="card"><h2>صفحهٔ عمومی شما</h2><div id="sfbox"></div></div>
 </section>
+<section id="v-ord" hidden><div class="card"><h2>سفارش‌ها</h2><p class="sub">سفارش‌هایی که مشتری‌ها از صفحهٔ فروشگاه ثبت کرده‌اند. پرداخت حضوری یا هنگام تحویل است. موجودی از لحظهٔ ثبت برای سفارش نگه داشته می‌شود؛ با «تحویل شد» کم می‌شود و با «لغو» برمی‌گردد. سفارشی که ۳ روز تأیید نشود خودکار لغو می‌شود.</p>
+ <div id="oflt" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div><div id="olist"></div><p class="msg" id="om" role="alert"></p></div></section>
 <section id="v-cust" hidden><div class="card"><h2>مشتریان</h2><div class="tw"><table><thead><tr><th>نام</th><th>موبایل</th><th>تعداد نوبت</th></tr></thead><tbody id="crows"></tbody></table></div></div></section>
 </main>
 </div>
@@ -143,10 +145,10 @@ import {listen,voiceSupported,voiceAllowed,allowVoice,VOICE_CONSENT} from '/asse
 import {resizeForUpload,toBase64,privateImageUrl,ACCEPT,PhotoError} from '/assets/photo.js';
 let token=null,me=null,date=null;try{token=sessionStorage.getItem('ny-tok')}catch{}
 const ST={confirmed:'تأییدشده',cancelled:'لغو',completed:'انجام‌شده',no_show:'حضور نیافت'};
-const TAB=[['v-day','نوبت‌ها'],['v-build','سازنده (صدا)'],['v-pay','پرداخت‌ها'],['v-rev','نظرات'],['v-svc','خدمات'],['v-prod','محصولات'],['v-set','تنظیمات'],['v-staff','همکاران'],['v-img','عکس‌ها'],['v-cust','مشتریان'],['v-agent','تأییدها و فعالیت']];
+const TAB=[['v-day','نوبت‌ها'],['v-build','سازنده (صدا)'],['v-pay','پرداخت‌ها'],['v-rev','نظرات'],['v-svc','خدمات'],['v-prod','محصولات'],['v-ord','سفارش‌ها'],['v-set','تنظیمات'],['v-staff','همکاران'],['v-img','عکس‌ها'],['v-cust','مشتریان'],['v-agent','تأییدها و فعالیت']];
 const OWNER_ONLY=new Set(['v-agent','v-build']);
 const call=(p,o={})=>api(p,{...o,token}).catch(e=>{if(e.status===401){logout(true)}throw e});
-function show(id){for(const [k] of TAB)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===id));({'v-build':build,'v-day':day,'v-pay':pay,'v-rev':revs,'v-svc':svcs,'v-prod':prods,'v-set':sets,'v-staff':staffs,'v-img':imgs,'v-cust':custs,'v-agent':agents})[id]()}
+function show(id){for(const [k] of TAB)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===id));({'v-build':build,'v-day':day,'v-pay':pay,'v-rev':revs,'v-svc':svcs,'v-prod':prods,'v-ord':ords,'v-set':sets,'v-staff':staffs,'v-img':imgs,'v-cust':custs,'v-agent':agents})[id]()}
 function logout(expired){token=null;try{sessionStorage.removeItem('ny-tok')}catch{}$('#app').hidden=$('#who').hidden=true;$('#login').hidden=false;if(expired)$('#lm').textContent='نشست شما تمام شد؛ دوباره وارد شوید.'}
 async function boot(){try{me=await call('/api/admin/me')}catch{return logout()}
  $('#login').hidden=true;$('#app').hidden=$('#who').hidden=false;$('#bn').textContent=me.business.name;
@@ -377,6 +379,22 @@ $('#bprev').onclick=async()=>{const m=$('#bm');m.className='msg';m.textContent='
 $('#bapply').onclick=async()=>{const m=$('#bm');m.className='msg';m.textContent='';
  try{const r=await call('/api/admin/builder/apply',{method:'POST',body:{ops:bOps}});pvView(r.storefront);$('#bpv').lastChild.textContent='ذخیره شد ✅';$('#bplan').hidden=true;bOps=[];$('#bt').value='';await sfBox();m.className='msg ok';m.textContent='ذخیره شد ✅'}
  catch(e){m.className='msg err';m.textContent=bErr(e)}};
+// ---- Orders (C1b, pay-later) ----
+const OST={pending:'منتظر تأیید',confirmed:'تأییدشده',ready:'آماده / ارسال‌شده',completed:'تحویل‌شده',cancelled:'لغو'},ONEXT={pending:['confirmed','cancelled'],confirmed:['ready','cancelled'],ready:['completed','cancelled']};
+const OBTN={confirmed:'تأیید سفارش',ready:'آماده شد / ارسال شد',completed:'تحویل شد',cancelled:'لغو'};
+let ofilter='pending';
+async function ords(){$('#oflt').replaceChildren(...[['pending','منتظر تأیید'],['confirmed','تأییدشده'],['ready','آماده/ارسال'],['completed','تحویل‌شده'],['cancelled','لغو'],['','همه']].map(([k,t])=>h('button',{class:'chip',type:'button','aria-pressed':String(ofilter===k),onclick:()=>{ofilter=k;ords()}},t)));
+ const list=await call('/api/admin/orders'+(ofilter?'?status='+ofilter:'')),box=$('#olist');box.replaceChildren();
+ if(!list.length)box.append(h('p',{class:'sub'},'سفارشی در این بخش نیست.'));
+ for(const o of list)box.append(h('div',{class:'card'},
+  h('div',{class:'row'},h('b',{},`سفارش ${fa(o.id)} — ${o.customer}`),h('span',{class:'tag '+(o.status==='completed'?'completed':o.status==='cancelled'?'cancelled':'pending')},OST[o.status])),
+  h('p',{class:'sub sm'},jdate(o.createdMs),' · ',h('bdi',{dir:'ltr'},faDigits(o.phone)),' · ',o.delivery==='delivery'?`ارسال: ${o.address.city}، ${o.address.line}${o.address.postal?' — کد پستی '+faDigits(o.address.postal):''}`:'تحویل حضوری'),
+  h('ul',{},...o.items.map(i=>h('li',{},`${i.title}${i.label?' — '+i.label:''} × ${fa(i.qty)}: ${toman(i.total)}`))),
+  o.note?h('p',{class:'sub sm'},'توضیح مشتری: '+o.note):'',
+  h('p',{},h('b',{},'جمع: '+toman(o.total)),o.deliveryFee?` (با ${toman(o.deliveryFee)} هزینهٔ ارسال)`:''),
+  h('div',{class:'row'},...(ONEXT[o.status]||[]).filter(n=>n!=='cancelled'||me.role==='owner').map(n=>h('button',{class:'btn sm'+(n==='cancelled'?' bad':''),type:'button',onclick:async()=>{
+   if(n==='cancelled'&&!confirm('این سفارش لغو شود؟ موجودی برمی‌گردد.'))return;
+   try{await call(`/api/admin/orders/${o.id}/status`,{method:'POST',body:{status:n}});await ords();$('#om').className='msg ok';$('#om').textContent='ثبت شد ✅'}catch(e){$('#om').className='msg err';$('#om').textContent=e.code==='bad_transition'?'وضعیت سفارش تغییر کرده؛ صفحه به‌روز شد.':errText(e);ords()}}},OBTN[n])))))}
 // ---- Products (C1a): owner edits, staff reads ----
 const PSTAT={draft:'پیش‌نویس',active:'فعال',archived:'بایگانی'},PREASON={initial:'موجودی اول',manual:'ورود کالا / دستی',correction:'اصلاح شمارش',damaged:'آسیب‌دیده',returned:'مرجوعی',reserve:'رزرو سفارش',release:'آزادسازی',sell:'فروش'};
 const PERR={bad_product:'نام محصول باید ۲ تا ۱۲۰ حرف باشد.',bad_variant:'تنوع‌ها درست نیست (اگر بیش از یک تنوع دارید، هر کدام نام جدا لازم دارد).',bad_price:'قیمت باید عدد صحیح به تومان باشد.',price_too_low:'برای فروش، قیمت هر تنوع فعال حداقل ۱٬۰۰۰ تومان است.',nothing_to_sell:'محصول فعال حداقل یک تنوع فعال لازم دارد.',duplicate_sku:'این کد کالا تکراری است.',bad_quantity:'تعداد را درست وارد کنید.',below_reserved:'این مقدار کمتر از تعدادی است که برای سفارش‌های پرداخت‌نشده نگه داشته شده.',stock_not_tracked:'برای این تنوع موجودی شمرده نمی‌شود.',product_not_found:'این محصول پیدا نشد.',variant_not_found:'این تنوع پیدا نشد.'};

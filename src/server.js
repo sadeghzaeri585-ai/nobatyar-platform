@@ -42,6 +42,7 @@ import { listProducts, getProduct, saveProduct, adjustStock, stockHistory } from
 import { preview as builderPreview, apply as builderApply, snapshot } from './builder/ops.js';
 import { interpret, describe } from './builder/interpret.js';
 import { ownerStorefront, publish, unpublish, publicStorefront, storefrontHead } from './storefront.js';
+import { placeOrder, setOrderStatus, listOrders, orderView, customerOrder, customerCancel, expireOrders } from './orders.js';
 
 // Fixed allowlist of static files (no path traversal possible).
 const PUB = fileURLToPath(new URL('../public/', import.meta.url));
@@ -93,7 +94,7 @@ export function clientIp(req, trustProxy = false) {
   }
   return req.socket.remoteAddress || '';
 }
-const PAGES = [[/^\/book\/[a-z0-9-]+$/, 'book.html'], [/^\/m\/\d+$/, 'manage.html']];
+const PAGES = [[/^\/book\/[a-z0-9-]+$/, 'book.html'], [/^\/m\/\d+$/, 'manage.html'], [/^\/o\/\d+$/, 'order.html']];
 function staticFile(path) {
   const f = FILES[path] || (PAGES.find(([re]) => re.test(path)) && [PAGES.find(([re]) => re.test(path))[1], 'text/html']);
   if (!f) return null;
@@ -107,7 +108,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   const rl = { discover: makeRateLimit(limits.discover ?? 120, 60_000), reviewWrite: makeRateLimit(limits.reviewWrite ?? 20, 3_600_000), report: makeRateLimit(limits.report ?? 10, 3_600_000),
     otpSend: makeRateLimit(limits.otpSend ?? 30, 3_600_000), otpVerify: makeRateLimit(limits.otpVerify ?? 60, 600_000),
     assistant: makeRateLimit(limits.assistant ?? 40, 60_000), upload: makeRateLimit(limits.upload ?? 40, 3_600_000),
-    agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000), mcp: makeRateLimit(limits.mcp ?? 60, 60_000) };
+    agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000), mcp: makeRateLimit(limits.mcp ?? 60, 60_000), order: makeRateLimit(limits.order ?? 20, 3_600_000) };
   const reviewOpts = { blocklist: reviewBlocklist };
   /** The one public booking path (booking page and assistant): phone proof, deposit via the gateway, confirmation message. */
   async function placeBooking(business, body, { requireProof = bookingOtp } = {}) {
@@ -123,6 +124,20 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
     const { booking, token } = createBooking(db, business.slug, body, now());
     await notifyConfirmation(db, adapters, business, booking, token, baseUrl, now());
     return { ...publicView(booking), token, whatsapp: bookingWhatsAppLink(business, booking) };
+  }
+  /** New order: the customer gets the order link, the owner a short note. SMS goes through the same guarded adapter as bookings. */
+  async function notifyOrder(business, order, token) {
+    const sms = adapters.sms; if (!sms) return;
+    const link = `${baseUrl}/o/${order.id}?t=${token}`;
+    const fa = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
+    const owner = db.prepare("SELECT phone FROM users WHERE business_id=? AND role='owner' AND active=1 ORDER BY id LIMIT 1").get(business.id)?.phone;
+    const msgs = [[order.phone, `${business.name}: سفارش ${fa(order.id)} ثبت شد و منتظر تأیید است. پیگیری: ${link}`]];
+    if (owner) msgs.push([owner, `سفارش تازه ${fa(order.id)} از ${order.customer} — ${fa(order.items.length)} قلم، ${fa(order.total.toLocaleString('en-US'))} تومان. پنل نوبت‌یار › سفارش‌ها`]);
+    for (const [to, body] of msgs) {
+      let status = 'sent';
+      try { const r = await sms.send({ to, body }); if (!r.ok) status = 'failed'; } catch { status = 'failed'; }
+      db.prepare('INSERT INTO notifications(business_id,booking_id,channel,to_addr,body,status,created_ms) VALUES(?,NULL,?,?,?,?,?)').run(business.id, 'sms', to, body, status, now());
+    }
   }
   // Level 3 actions that an agent or API key may ask for; they run only after the owner approves in the panel.
   const approvals = makeApprovals(db, {
@@ -365,6 +380,14 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           if (req.method === 'POST' && parts[3] === 'publish') return send(200, publish(db, user.businessId, now()));
           if (req.method === 'POST' && parts[3] === 'unpublish') return send(200, unpublish(db, user.businessId));
         }
+        if (a === 'orders') { // C1b: staff may follow orders; only the owner cancels
+          if (req.method === 'GET' && !parts[3]) return send(200, listOrders(db, user.businessId, { status: url.searchParams.get('status') || undefined }));
+          if (req.method === 'GET' && parts[3] && !parts[4]) return send(200, orderView(db, user.businessId, parts[3]));
+          if (req.method === 'POST' && parts[4] === 'status' && !parts[5]) {
+            if (body.status === 'cancelled') admin.requireOwner(user);
+            return send(200, setOrderStatus(db, user.businessId, parts[3], body.status, { actor: `${user.role}:${user.id}`, note: body.note, now: now() }));
+          }
+        }
         if (a === 'products') { // C1a: staff may read the catalogue; only the owner changes it
           if (req.method === 'GET' && !parts[3]) return send(200, listProducts(db, user.businessId, { status: url.searchParams.get('status') || undefined }));
           if (req.method === 'GET' && parts[3] && !parts[4]) return send(200, getProduct(db, user.businessId, parts[3]));
@@ -387,7 +410,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         const business = getBusiness(db, parts[2]);
         if (req.method === 'GET' && parts[3] === 'info') return send(200, { ...publicProfile(db, business, { paymentsOn: !!gateway, now: now() }), otpRequired: bookingOtp });
         if (req.method === 'GET' && parts[3] === 'reviews') return send(200, reviews.publicReviews(db, business, url.searchParams));
-        if (req.method === 'GET' && parts[3] === 'storefront' && !parts[4]) return send(200, publicStorefront(db, business));
+        if (req.method === 'GET' && parts[3] === 'storefront' && !parts[4]) return send(200, { ...publicStorefront(db, business), otpRequired: bookingOtp });
         if (req.method === 'GET' && parts[3] === 'services')
           return send(200, db.prepare('SELECT id,name,duration_min,price FROM services WHERE business_id=? AND active=1 ORDER BY id').all(business.id));
         if (req.method === 'GET' && parts[3] === 'availability') {
@@ -395,6 +418,19 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           const staff = url.searchParams.get('staff');
           const hold = url.searchParams.get('hold') ? findLiveHold(db, business.id, url.searchParams.get('hold'), now()) : null; // the holder sees its own held time
           return send(200, getAvailability(db, business, svc, url.searchParams.get('date') || '', staff ? Number(staff) : null, now(), { ignoreHoldId: hold?.id ?? 0 }));
+        }
+        if (req.method === 'POST' && parts[3] === 'orders' && !parts[4]) { // C1b: pay-later order from the storefront
+          rl.order.hit(ip, now());
+          if (!snapshot(db, business.id).modules.includes('cart')) throw new AppError(409, 'ordering_off', 'This shop does not take online orders');
+          if (bookingOtp) checkPhoneProof(db, body.phoneProof, body.phone, now());
+          const { phoneProof, ...request } = body;
+          const r = await withIdempotency(db, { businessId: business.id, key: req.headers['idempotency-key'], request, now: now() }, async () => {
+            const { order, token } = placeOrder(db, business, body, now());
+            await notifyOrder(business, order, token);
+            return { id: order.id, status: order.status, total: order.total, token, link: `/o/${order.id}?t=${token}` };
+          });
+          if (r.replayed) res.setHeader('idempotent-replay', 'true');
+          return send(r.status, r.body);
         }
         if (req.method === 'GET' && parts[3] === 'holds' && parts[4] && !parts[5]) { rl.discover.hit(ip, now()); return send(200, holdView(db, business, parts[4], now())); }
         if (req.method === 'POST' && parts[3] === 'bookings') {
@@ -406,6 +442,11 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           if (r.replayed) res.setHeader('idempotent-replay', 'true');
           return send(r.status, r.body);
         }
+      }
+      if (parts[1] === 'orders' && parts[2] && /^\d+$/.test(parts[2])) { // the customer's own order, through the secret link
+        const token = url.searchParams.get('t') || body.token;
+        if (req.method === 'GET' && !parts[3]) return send(200, customerOrder(db, parts[2], token));
+        if (req.method === 'POST' && parts[3] === 'cancel' && !parts[4]) return send(200, customerCancel(db, parts[2], token, now()));
       }
       if (parts[1] === 'bookings' && parts[2]) {
         const id = Number(parts[2]);
@@ -444,6 +485,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
     runReminders: async () => {
       expirePending(db, now());
       pruneHolds(db, now());
+      expireOrders(db, now());
       if (now() - lastEventPrune >= PRUNE_EVERY_MS) { lastEventPrune = now(); pruneEvents(db, now(), { days: limits.eventRetentionDays ?? 90 }); }
       reviews.autoComplete(db, now());
       return (await runDueReminders(db, adapters, baseUrl, now())) + (await runReviewRequests(db, adapters, baseUrl, now()));

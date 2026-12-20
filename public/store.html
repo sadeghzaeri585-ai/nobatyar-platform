@@ -20,10 +20,15 @@
 .sf-cta .btn{flex:1;max-width:360px;background:var(--brand);border-color:var(--brand)}
 .sf-share{display:flex;flex-wrap:wrap;gap:8px}
 .sf-note{color:var(--mute);font-size:.9rem;margin:8px 0 0}
+.sf-add{min-height:36px;padding:4px 12px;font-size:.85rem}
+.sf-sheet{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sf-sheet[hidden]{display:none}.sf-panel{background:var(--surf);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:20px}
+.sf-qty{display:inline-flex;align-items:center;gap:8px}.sf-qty button{min-width:34px;min-height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surf);font:inherit}
+.sf-tot{display:flex;justify-content:space-between;font-weight:800;margin-top:10px}
 </style></head>
 <body><main class="w sf" id="app" aria-live="polite"><p class="sub">در حال بارگذاری…</p></main>
 <script type="module">
-import {$,h,api,fa,toman} from '/assets/shared.js';
+import {$,h,api,fa,toman,errText,otpSentNote,newRequestKey,latinDigits} from '/assets/shared.js';
 const slug=location.pathname.split('/')[2]||'',app=$('#app'),STOCK={available:'موجود',limited:'تعداد محدود',out:'ناموجود'};
 const mins=m=>m>=60?`${fa(Math.floor(m/60))} ساعت${m%60?` و ${fa(m%60)} دقیقه`:''}`:`${fa(m)} دقیقه`;
 function share(name){const url=location.origin+location.pathname,b=[];
@@ -32,6 +37,43 @@ function share(name){const url=location.origin+location.pathname,b=[];
  b.push(h('a',{class:'btn g sm',href:`https://wa.me/?text=${encodeURIComponent(name+' — '+url)}`,target:'_blank',rel:'noopener'},'واتس‌اپ'));
  b.push(h('a',{class:'btn g sm',href:`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(name)}`,target:'_blank',rel:'noopener'},'تلگرام'));
  return h('div',{class:'sf-share'},...b)}
+
+// ---- Cart and pay-later order (prices are checked again by the server) ----
+const CK='ny-cart-'+slug;let cart=[];try{cart=JSON.parse(localStorage.getItem(CK)||'[]')}catch{cart=[]}
+const saveCart=()=>{try{localStorage.setItem(CK,JSON.stringify(cart))}catch{}renderCartBar()};
+let D=null,cartBar=null,proof=null,idem=null;
+function addToCart(p,v){const it=cart.find(x=>x.variantId===v.id);if(it)it.qty++;else cart.push({variantId:v.id,title:p.title,label:v.label,price:v.price,qty:1});saveCart()}
+function setupCart(d){D=d;cart=cart.filter(it=>d.products.some(p=>p.variants.some(v=>v.id===it.variantId&&v.stock!=='out')));
+ cartBar=h('div',{class:'sf-cta',hidden:true},h('button',{class:'btn',type:'button',onclick:openCheckout},''));document.body.append(cartBar);renderCartBar()}
+const count=()=>cart.reduce((s,x)=>s+x.qty,0),sub=()=>cart.reduce((s,x)=>s+x.qty*x.price,0);
+function renderCartBar(){if(!cartBar)return;cartBar.hidden=!cart.length;document.querySelectorAll('.sf-cta').forEach(e=>{if(e!==cartBar)e.hidden=!!cart.length});cartBar.firstChild.textContent=`سبد خرید: ${fa(count())} قلم — ${toman(sub())}`}
+function openCheckout(){idem=idem||newRequestKey();const sh=D.ordering,sheet=h('div',{class:'sf-sheet',role:'dialog','aria-modal':'true','aria-label':'سبد خرید'}),panel=h('div',{class:'sf-panel'});sheet.append(panel);
+ const close=()=>{sheet.remove();renderCartBar()};sheet.onclick=e=>{if(e.target===sheet)close()};
+ const box=h('div',{}),tot=h('div',{class:'sf-tot'},h('span',{},'جمع'),h('span',{},''));
+ const fee=()=>panel.querySelector('#ck-del')?.value==='delivery'?sh.deliveryFee:0;
+ const updTot=()=>{tot.lastChild.textContent=toman(sub()+fee());addr.hidden=panel.querySelector('#ck-del').value!=='delivery'};
+ const draw=()=>{if(!cart.length)return close();box.replaceChildren(...cart.map((x,i)=>h('div',{class:'sf-row'},h('div',{},h('b',{},x.title),x.label?h('small',{},' — '+x.label):''),
+   h('span',{class:'sf-qty'},h('button',{type:'button','aria-label':'کم',onclick:()=>{x.qty--;if(x.qty<1)cart.splice(i,1);saveCart();draw()}},'−'),fa(x.qty),h('button',{type:'button','aria-label':'زیاد',onclick:()=>{x.qty++;saveCart();draw()}},'+')))));updTot()};
+ const opts=[];if(sh.pickup)opts.push(h('option',{value:'pickup'},'تحویل حضوری'));if(sh.delivery)opts.push(h('option',{value:'delivery'},`ارسال${sh.deliveryFee?' ('+toman(sh.deliveryFee)+')':' (رایگان)'}`));
+ const addr=h('div',{hidden:true},h('label',{},'شهر',h('input',{id:'ck-city',maxlength:60})),h('label',{},'نشانی',h('textarea',{id:'ck-line',rows:2,maxlength:300})),h('label',{},'کد پستی (اختیاری)',h('input',{id:'ck-post',class:'ltr',inputmode:'numeric',maxlength:12})));
+ const otp=h('div',{id:'ck-otp',hidden:true},h('label',{},'کد پیامک‌شده',h('input',{id:'ck-code',class:'ltr',inputmode:'numeric',maxlength:6})),h('button',{class:'btn g sm',type:'button',onclick:verify},'تأیید کد'));
+ const msg=h('p',{class:'msg',role:'alert'});
+ panel.append(h('h2',{},'سبد خرید'),box,tot,
+   h('label',{},'نام',h('input',{id:'ck-name',maxlength:60,autocomplete:'name'})),h('label',{},'موبایل',h('input',{id:'ck-phone',class:'ltr',inputmode:'tel',autocomplete:'tel',maxlength:14})),
+   h('label',{},'روش تحویل',h('select',{id:'ck-del',onchange:updTot},...opts)),addr,h('label',{},'توضیح (اختیاری)',h('input',{id:'ck-note',maxlength:300})),otp,
+   h('p',{class:'sf-note'},'پرداخت: حضوری یا هنگام تحویل. فروشنده سفارش را تأیید می‌کند.'),
+   h('div',{class:'row'},h('button',{class:'btn g',type:'button',onclick:close},'بستن'),h('button',{class:'btn',type:'button',id:'ck-go',onclick:()=>submit(msg)},'ثبت سفارش')),msg);
+ async function verify(){const m=panel.querySelector('.msg');try{const r=await api('/api/otp/verify',{method:'POST',body:{phone:$('#ck-phone').value,code:latinDigits($('#ck-code').value),purpose:'booking'}});proof={phone:$('#ck-phone').value,token:r.proof};$('#ck-otp').hidden=true;m.className='msg ok';m.textContent='✓ شماره تأیید شد. حالا «ثبت سفارش» را بزنید.'}catch(e){m.className='msg err';m.textContent=errText(e)}}
+ async function submit(m){m.className='msg';m.textContent='';
+  if(D.otpRequired&&(!proof||proof.phone!==$('#ck-phone').value)){try{const r=await api('/api/otp/request',{method:'POST',body:{phone:$('#ck-phone').value,purpose:'booking'}});$('#ck-otp').hidden=false;m.textContent=otpSentNote(r,$('#ck-phone').value)}catch(e){m.className='msg err';m.textContent=errText(e)}return}
+  const body={items:cart.map(x=>({variantId:x.variantId,qty:x.qty})),name:$('#ck-name').value,phone:$('#ck-phone').value,delivery:$('#ck-del').value,note:$('#ck-note').value,
+   ...($('#ck-del').value==='delivery'?{address:{city:$('#ck-city').value,line:$('#ck-line').value,postal:$('#ck-post').value}}:{}),...(proof?{phoneProof:proof.token}:{})};
+  $('#ck-go').disabled=true;
+  try{const r=await api('/api/b/'+encodeURIComponent(slug)+'/orders',{method:'POST',headers:{'idempotency-key':idem},body});cart=[];saveCart();location.href=r.link}
+  catch(e){$('#ck-go').disabled=false;m.className='msg err';
+   m.textContent=e.code==='out_of_stock'?'موجودی این اقلام کافی نیست: '+(e.items||[]).map(x=>`${x.title}${x.label?' '+x.label:''} (${x.available>0?'به این تعداد نیست؛ تعداد را کم کنید':'تمام شد'})`).join('، '):e.code==='bad_address'?'شهر و نشانی را کامل بنویسید.':e.code==='bad_name'?'نام را بنویسید.':e.code==='item_unavailable'?'یکی از محصولات دیگر فروخته نمی‌شود؛ صفحه را دوباره باز کنید.':errText(e);
+   if(e.code!=='idempotency_in_progress')idem=newRequestKey()}}
+ document.body.append(sheet);draw();$('#ck-name').focus()}
 try{
  const d=await api('/api/b/'+encodeURIComponent(slug)+'/storefront');
  if(d.theme?.primary)document.documentElement.style.setProperty('--brand',d.theme.primary);
@@ -40,13 +82,14 @@ try{
  parts.push(h('section',{class:'sf-hero'},h('div',{class:'sf-cover'},p.cover?h('img',{src:p.cover.src,srcset:p.cover.srcset,sizes:'760px',alt:p.cover.alt||p.name}):''),
   h('div',{class:'sf-in'},h('h1',{},p.name),p.city?h('p',{},p.city):'',p.about?h('p',{},p.about):'')));
  if(d.services.length)parts.push(h('section',{class:'card sf-sec'},h('h2',{},'خدمات و قیمت‌ها'),...d.services.map(s=>h('div',{class:'sf-row'},h('div',{},h('b',{},s.name),h('br'),h('small',{},mins(s.durationMin))),h('span',{class:'sf-price'},toman(s.price))))));
- if(d.products.length){parts.push(h('section',{class:'card sf-sec'},h('h2',{},'محصولات'),...d.products.flatMap(pr=>pr.variants.map(v=>h('div',{class:'sf-row'},h('div',{},h('b',{},pr.title),v.label?h('small',{},' — '+v.label):'',' ',h('span',{class:'sf-tag '+v.stock},STOCK[v.stock])),h('span',{class:'sf-price'},toman(v.price))))),
-   h('p',{class:'sf-note'},'خرید آنلاین این فروشگاه هنوز فعال نیست؛ برای سفارش با فروشنده تماس بگیرید.')))}
+ if(d.products.length){parts.push(h('section',{class:'card sf-sec'},h('h2',{},'محصولات'),...d.products.flatMap(pr=>pr.variants.map(v=>h('div',{class:'sf-row'},h('div',{},h('b',{},pr.title),v.label?h('small',{},' — '+v.label):'',' ',h('span',{class:'sf-tag '+v.stock},STOCK[v.stock])),h('span',{},h('span',{class:'sf-price'},toman(v.price)),d.ordering&&v.stock!=='out'?h('button',{class:'btn g sf-add',type:'button',onclick:()=>addToCart(pr,v)},'افزودن'):'')))),
+   d.ordering?h('p',{class:'sf-note'},'پرداخت حضوری یا هنگام تحویل است.'):h('p',{class:'sf-note'},'سفارش آنلاین این فروشگاه فعال نیست؛ برای سفارش با فروشنده تماس بگیرید.')))}
  parts.push(h('section',{class:'card sf-sec'},h('h2',{},'معرفی به دوستان'),share(p.name)));
  app.replaceChildren(...parts);
  const cta=[];if(d.bookUrl)cta.push(h('a',{class:'btn',href:d.bookUrl},'رزرو نوبت'));
  if(d.whatsappUrl)cta.push(h('a',{class:'btn g',href:d.whatsappUrl,target:'_blank',rel:'noopener'},'پیام در واتس‌اپ'));
  else if(p.phone)cta.push(h('a',{class:'btn g',href:'tel:'+p.phone},'تماس'));
  if(cta.length)document.body.append(h('div',{class:'sf-cta'},...cta));
+if(d.ordering)setupCart(d);
 }catch(e){app.replaceChildren(h('section',{class:'card'},h('h1',{},'این صفحه پیدا نشد'),h('p',{class:'sub'},'ممکن است صاحب کسب‌وکار هنوز آن را منتشر نکرده باشد.')))}
 </script></body></html>

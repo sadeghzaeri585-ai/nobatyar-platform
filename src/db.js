@@ -205,6 +205,24 @@ CREATE TABLE IF NOT EXISTS stock_movements(
   reason TEXT NOT NULL CHECK(reason IN ('initial','manual','correction','damaged','returned','reserve','release','sell')),
   note TEXT, order_id INTEGER, actor TEXT NOT NULL, created_ms INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_stock_variant ON stock_movements(variant_id, id);
+-- Orders (C1b, pay-later): prices are copied into order_items at the moment of ordering; the customer's link holds a token whose
+-- sha256 is stored here. payment is 'on_delivery' until online payment for orders is approved.
+CREATE TABLE IF NOT EXISTS orders(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), customer_id INTEGER NOT NULL REFERENCES customers(id),
+  token_hash TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','confirmed','ready','completed','cancelled')),
+  channel TEXT NOT NULL DEFAULT 'web', delivery TEXT NOT NULL CHECK(delivery IN ('pickup','delivery')), address TEXT, note TEXT,
+  subtotal_toman INTEGER NOT NULL, delivery_toman INTEGER NOT NULL DEFAULT 0, total_toman INTEGER NOT NULL,
+  payment TEXT NOT NULL DEFAULT 'on_delivery', created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_orders_business ON orders(business_id, status, id);
+CREATE TABLE IF NOT EXISTS order_items(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), order_id INTEGER NOT NULL REFERENCES orders(id),
+  variant_id INTEGER NOT NULL REFERENCES product_variants(id), title TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
+  unit_price_toman INTEGER NOT NULL, qty INTEGER NOT NULL CHECK(qty > 0), line_total_toman INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_order_items_order ON order_items(order_id);
+CREATE TABLE IF NOT EXISTS order_events(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), order_id INTEGER NOT NULL REFERENCES orders(id),
+  from_status TEXT, to_status TEXT NOT NULL, actor TEXT NOT NULL, note TEXT, created_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_order_events_order ON order_events(order_id, id);
 `;
 
 export function openDb(path = ':memory:') {

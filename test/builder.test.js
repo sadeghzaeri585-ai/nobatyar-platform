@@ -64,7 +64,7 @@ test('interpret: shops, wholesale, catalogs, edits by voice, English; the busine
 test('operations are validated before anything runs: unknown ops, parts not built yet, bad hours, too many', () => {
   err(() => validateOps([]), 'no_ops');
   err(() => validateOps([{ op: 'drop_table' }]), 'unknown_op');
-  err(() => validateOps([{ op: 'set_modules', modules: ['cart'] }]), 'module_not_ready'); // no fake checkout
+  err(() => validateOps([{ op: 'set_modules', modules: ['wholesale'] }]), 'module_not_ready'); // nothing fake is switched on
   err(() => validateOps([{ op: 'set_modules', modules: 'booking' }]), 'bad_input');
   err(() => validateOps([{ op: 'set_hours', days: [6], start: '20:00', end: '10:00' }]), 'bad_hours');
   err(() => validateOps([{ op: 'set_hours', days: [9], start: '10:00', end: '12:00' }]), 'bad_hours');
@@ -100,7 +100,7 @@ test('apply: edits by voice reuse the engine — prices, staff, removal, product
   assert.equal(s.services[0].price, 214000); assert.equal(s.services[0].durationMin, 50); // same service despite Arabic letters and ZWNJ
   assert.equal(s.staff.length, 2); assert.deepEqual(s.staff[1].hours, s.staff[0].hours); // new staff gets the shop hours and all services
   s = apply(db, u, [{ op: 'set_model', model: 'retail' }, { op: 'upsert_product', title: 'شامپو', variants: [{ price: 380000, stock: 12 }] }, { op: 'set_deposit', percent: 30 }], NOW);
-  assert.deepEqual(s.modules, ['products', 'contact']); assert.equal(s.products[0].variants[0].available, 12); assert.equal(s.depositPercent, 30);
+  assert.deepEqual(s.modules, ['products', 'cart', 'contact']); assert.equal(s.products[0].variants[0].available, 12); assert.equal(s.depositPercent, 30);
   s = apply(db, u, [{ op: 'upsert_product', title: 'شامپو', variants: [{ price: 395000 }] }, { op: 'adjust_prices', target: 'products', percent: -10 }], NOW);
   assert.equal(s.products[0].variants[0].price, 356000); // 395000 * 0.9 = 355500 → nearest 1000
   assert.equal(s.products[0].variants[0].available, 12); // stock untouched by price edits

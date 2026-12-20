@@ -54,6 +54,7 @@ export function publicStorefront(db, business) {
     services: s.modules.includes('booking') ? s.services : [],
     products,
     bookUrl: s.modules.includes('booking') && s.services.length ? `/book/${business.slug}` : null,
+    ordering: s.modules.includes('cart') && products.length ? s.shop : null, // pickup / delivery / fee; null = no online orders
     whatsappUrl: business.whatsapp ? `https://wa.me/${String(business.whatsapp).replace(/\D/g, '')}` : null,
   };
 }

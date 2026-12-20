@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>پیگیری سفارش</title><meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800;900&display=swap">
+<link rel="stylesheet" href="/assets/shared.css">
+<style>.w.od{max-width:640px}.od-row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.od-row:first-of-type{border-top:0}.od-tot{font-weight:800}.steps{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.steps span{padding:2px 12px;border-radius:99px;background:var(--soft);font-size:.85rem}.steps span.on{background:var(--acc);color:#fff}</style></head>
+<body><main class="w od" id="app" aria-live="polite"><p class="sub">در حال بارگذاری…</p></main>
+<script type="module">
+import {$,h,api,fa,toman,jdate,errText} from '/assets/shared.js';
+const id=location.pathname.split('/')[2],t=new URLSearchParams(location.search).get('t')||'',app=$('#app');
+const ST={pending:'منتظر تأیید فروشنده',confirmed:'تأیید شد',ready:'آماده / ارسال شد',completed:'تحویل شد',cancelled:'لغو شد'},FLOW=['pending','confirmed','ready','completed'];
+async function load(){try{draw(await api(`/api/orders/${id}?t=${encodeURIComponent(t)}`))}catch(e){app.replaceChildren(h('section',{class:'card'},h('h1',{},'سفارش پیدا نشد'),h('p',{class:'sub'},'لینک را کامل باز کنید.')))}}
+function draw(o){const b=o.business,msg=h('p',{class:'msg',role:'alert'});
+ app.replaceChildren(h('section',{class:'card'},h('h1',{},`سفارش ${fa(o.id)} — ${b.name}`),h('p',{class:'sub'},jdate(o.createdMs)),
+  h('p',{},'وضعیت: ',h('b',{},ST[o.status])),
+  o.status==='cancelled'?'':h('div',{class:'steps'},...FLOW.map(s=>h('span',{class:FLOW.indexOf(s)<=FLOW.indexOf(o.status)?'on':''},ST[s]))),
+  ...o.items.map(i=>h('div',{class:'od-row'},h('span',{},`${i.title}${i.label?' — '+i.label:''} × ${fa(i.qty)}`),h('span',{},toman(i.total)))),
+  o.deliveryFee?h('div',{class:'od-row'},h('span',{},'هزینهٔ ارسال'),h('span',{},toman(o.deliveryFee))):'',
+  h('div',{class:'od-row od-tot'},h('span',{},'جمع'),h('span',{},toman(o.total))),
+  h('p',{class:'sub'},o.delivery==='delivery'?`ارسال به: ${o.address.city}، ${o.address.line}`:'تحویل حضوری',' · پرداخت حضوری یا هنگام تحویل'),
+  h('div',{class:'row'},b.whatsapp?h('a',{class:'btn g sm',href:`https://wa.me/${String(b.whatsapp).replace(/\D/g,'')}`,target:'_blank',rel:'noopener'},'پیام به فروشنده'):b.phone?h('a',{class:'btn g sm',href:'tel:'+b.phone},'تماس با فروشنده'):'',
+   h('a',{class:'btn g sm',href:'/s/'+b.slug},'بازگشت به فروشگاه'),
+   o.status==='pending'?h('button',{class:'btn bad sm',type:'button',onclick:async()=>{if(!confirm('سفارش لغو شود؟'))return;try{draw(await api(`/api/orders/${id}/cancel`,{method:'POST',body:{token:t}}))}catch(e){msg.className='msg err';msg.textContent=errText(e)}}},'لغو سفارش'):''),msg))}
+load();
+</script></body></html>

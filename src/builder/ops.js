@@ -16,11 +16,11 @@ export const MODULES = {
   booking: { ready: true, label: 'رزرو نوبت' },
   products: { ready: true, label: 'کاتالوگ محصولات' },
   contact: { ready: true, label: 'تماس و پیام' },
-  cart: { ready: false, label: 'سبد خرید و پرداخت' },
+  cart: { ready: true, label: 'سفارش آنلاین (پرداخت حضوری یا هنگام تحویل)' },
   wholesale: { ready: false, label: 'حداقل سفارش و قیمت عمده' },
   quotes: { ready: false, label: 'درخواست پیش‌فاکتور' },
 };
-export const MODEL_MODULES = { services: ['booking', 'contact'], retail: ['products', 'contact'], wholesale: ['products', 'contact'], catalog: ['products', 'contact'] };
+export const MODEL_MODULES = { services: ['booking', 'contact'], retail: ['products', 'cart', 'contact'], wholesale: ['products', 'cart', 'contact'], catalog: ['products', 'contact'] };
 export const PALETTE = {
   black: '#16181D', gold: '#B8912F', white: '#FFFFFF', teal: '#1F7A75', navy: '#1E3A5F', blue: '#2563EB', green: '#2E7D4F',
   purple: '#6B4C9A', pink: '#D14A7C', red: '#B83A3A', orange: '#D9752B', brown: '#7B4F2C', gray: '#5F6670', beige: '#D8C3A5',
@@ -42,6 +42,7 @@ export const OP_SCHEMAS = {
   add_staff: { type: 'object', required: ['name'], additionalProperties: false, properties: { op: { type: 'string' }, name: name60 } },
   upsert_product: { type: 'object', required: ['title', 'variants'], additionalProperties: false, properties: { op: { type: 'string' }, title: { type: 'string', maxLength: 120 }, variants: { type: 'array' } } },
   adjust_prices: { type: 'object', required: ['target', 'percent'], additionalProperties: false, properties: { op: { type: 'string' }, target: { type: 'string', enum: ['services', 'products', 'all'] }, percent: { type: 'integer', minimum: -90 } } },
+  set_shop: { type: 'object', additionalProperties: false, properties: { op: { type: 'string' }, pickup: { type: 'boolean' }, delivery: { type: 'boolean' }, deliveryFee: price } },
   set_deposit: { type: 'object', required: ['percent'], additionalProperties: false, properties: { op: { type: 'string' }, percent: { type: 'integer', minimum: 0 } } },
 };
 export const MAX_OPS = 60;
@@ -81,7 +82,7 @@ function storefront(db, businessId) {
   const b = db.prepare('SELECT storefront FROM businesses WHERE id=?').get(businessId);
   let sf = {};
   try { sf = b?.storefront ? JSON.parse(b.storefront) : {}; } catch { sf = {}; }
-  return { model: MODELS.includes(sf.model) ? sf.model : 'services', modules: Array.isArray(sf.modules) ? sf.modules : null, theme: sf.theme || {} };
+  return { model: MODELS.includes(sf.model) ? sf.model : 'services', modules: Array.isArray(sf.modules) ? sf.modules : null, theme: sf.theme || {}, shop: sf.shop || {} };
 }
 function saveStorefront(db, businessId, sf) {
   db.prepare('UPDATE businesses SET storefront=? WHERE id=?').run(JSON.stringify(sf), businessId);
@@ -123,6 +124,13 @@ function run(db, user, o, now) {
       return;
     }
     case 'set_deposit': adminSaveSettings(db, user, { depositPercent: o.percent }); return;
+    case 'set_shop': {
+      const sf = storefront(db, bid), shop = { ...(sf.shop || {}) };
+      for (const k of ['pickup', 'delivery', 'deliveryFee']) if (o[k] !== undefined) shop[k] = o[k];
+      if (shop.pickup === false && !shop.delivery) throw bad('no_handover', 'Keep pickup or delivery switched on');
+      saveStorefront(db, bid, { ...sf, shop });
+      return;
+    }
     case 'upsert_service': {
       const cur = db.prepare('SELECT * FROM services WHERE business_id=?').all(bid).find(s => same(s.name, o.name));
       if (cur) {
@@ -199,6 +207,7 @@ export function snapshot(db, businessId) {
     theme: { primary: sf.theme.primary || 'teal', accent: sf.theme.accent || 'gold', colors: { primary: PALETTE[sf.theme.primary || 'teal'], accent: PALETTE[sf.theme.accent || 'gold'] } },
     profile: { name: b.name, about: b.about || '', city: b.city || '', phone: b.phone || '', whatsapp: b.whatsapp || '' },
     depositPercent: b.deposit_percent, services: modules.includes('booking') ? services : [], staff, products,
+    shop: { pickup: sf.shop.pickup !== false || !sf.shop.delivery, delivery: !!sf.shop.delivery, deliveryFee: Number.isInteger(sf.shop.deliveryFee) ? sf.shop.deliveryFee : 0 },
   };
 }
 

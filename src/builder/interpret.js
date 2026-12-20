@@ -129,6 +129,13 @@ export function interpret(text, { currentModel = 'services', pending = [] } = {}
       const ordered = found.sort((a, b) => c.search(COLOR_WORDS.find(x => x[0] === a)[1]) - c.search(COLOR_WORDS.find(x => x[0] === b)[1]));
       if (ordered.length) { ops.push({ op: 'set_theme', primary: ordered[0], ...(ordered[1] && { accent: ordered[1] }) });  continue; }
     }
+    if (/ارسال|پیک|تحویل|delivery|pickup/i.test(c) && !/درصد/.test(c)) {
+      const fee = c.match(/(\d+(?:\.\d+)?)\s*(هزار|میلیون|تومان|تومن)?/);
+      if (/نداریم|نمی\s*‌?فرستیم|فقط\s*(?:تحویل\s*)?حضوری|no delivery/i.test(c)) { ops.push({ op: 'set_shop', delivery: false, pickup: true }); continue; }
+      if (/فقط\s*(?:ارسال|پیک)|only delivery/i.test(c)) { ops.push({ op: 'set_shop', delivery: true, pickup: false, ...(fee && { deliveryFee: toToman(fee[1], fee[2]) }) }); continue; }
+      if (/رایگان|free/i.test(c)) { ops.push({ op: 'set_shop', delivery: true, deliveryFee: 0 }); continue; }
+      if (fee || /داریم|می\s*‌?فرستیم|ارسال\s*می|delivery/i.test(c)) { ops.push({ op: 'set_shop', delivery: true, ...(fee && { deliveryFee: toToman(fee[1], fee[2]) }) }); continue; }
+    }
     const dep = c.match(/(\d+)\s*درصد\s*بیعانه|بیعانه\s*(?:را\s*)?(\d+)\s*درصد/);
     if (dep) { const p = Number(dep[1] || dep[2]); ops.push({ op: 'set_deposit', percent: p });  continue; }
     const adj = c.match(/(\d+)\s*(?:درصد|%|percent)/i);
@@ -192,7 +199,7 @@ export function interpret(text, { currentModel = 'services', pending = [] } = {}
   const pendingNames = new Set(stillPending.map(p => p.name));
   const finalOps = ops.filter(o => !(o.op === 'upsert_service' && o.durationMin === undefined && pendingNames.has(o.name)));
   if (stillPending.length) questions.push(stillPending.length === 1 ? `«${stillPending[0].name}» چند دقیقه طول می‌کشد؟` : `هر کدام از این خدمات چند دقیقه طول می‌کشد؟ ${stillPending.map(p => `«${p.name}»`).join('، ')} (به همین ترتیب بگویید، یا یک عدد برای همه)`);
-  if (!finalOps.some(o => /^upsert_|remove_|adjust_|set_hours|close_day|add_staff|set_theme|set_deposit/.test(o.op)) && !stillPending.length && !questions.length) questions.push(effModel === 'services' ? 'خدمات و قیمت‌هایتان را بگویید، مثلاً «کوتاهی مو ۲۰۰ هزار، ۴۵ دقیقه».' : 'محصولات و قیمت‌هایتان را بگویید، مثلاً «شامپو ۳۸۰ هزار، ۱۲ تا».');
+  if (!finalOps.some(o => /^upsert_|remove_|adjust_|set_hours|close_day|add_staff|set_theme|set_deposit|set_shop/.test(o.op)) && !stillPending.length && !questions.length) questions.push(effModel === 'services' ? 'خدمات و قیمت‌هایتان را بگویید، مثلاً «کوتاهی مو ۲۰۰ هزار، ۴۵ دقیقه».' : 'محصولات و قیمت‌هایتان را بگویید، مثلاً «شامپو ۳۸۰ هزار، ۱۲ تا».');
   return { model, ops: finalOps, pending: stillPending, questions, notes, summary: finalOps.map(describe) };
 }
 
@@ -207,6 +214,7 @@ export function describe(o) {
     case 'set_hours': return `ساعت کاری ${o.days.length === 7 ? 'همهٔ روزها' : o.days.map(d => DAY_FA[d]).join('، ')}: ${fa(o.start)} تا ${fa(o.end)}`;
     case 'close_day': return `${DAY_FA[o.weekday]} تعطیل`;
     case 'set_deposit': return `بیعانهٔ آنلاین: ${fa(o.percent)} درصد`;
+    case 'set_shop': return [o.delivery === true && `ارسال: دارد${o.deliveryFee !== undefined ? `، هزینه ${o.deliveryFee ? toman(o.deliveryFee) : 'رایگان'}` : ''}`, o.delivery === false && 'ارسال: ندارد', o.pickup === true && 'تحویل حضوری: دارد', o.pickup === false && 'تحویل حضوری: ندارد'].filter(Boolean).join('، ');
     case 'adjust_prices': return `${{ all: 'همهٔ قیمت‌ها', services: 'قیمت خدمات', products: 'قیمت محصولات' }[o.target]} ${fa(Math.abs(o.percent))} درصد ${o.percent < 0 ? 'کمتر' : 'بیشتر'} (گرد به هزار تومان)`;
     case 'add_staff': return `همکار: ${o.name}`;
     case 'remove_service': return `حذف خدمت «${o.name}»`;
