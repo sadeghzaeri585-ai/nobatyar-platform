@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { AppError } from './errors.js';
 
 const TTL_MS = 24 * 3_600_000;
+const STALE_MS = 2 * 60_000;
 const KEY_RE = /^[A-Za-z0-9_\-:.]{8,100}$/;
 
 const fingerprint = request => createHash('sha256').update(JSON.stringify(request)).digest('hex');
@@ -19,7 +20,9 @@ export async function withIdempotency(db, { businessId, key, request, now, statu
   if (typeof key !== 'string' || !KEY_RE.test(key)) throw new AppError(400, 'bad_idempotency_key', 'Idempotency-Key must be 8-100 characters: letters, digits, _ - : .');
   db.prepare('DELETE FROM idempotency_keys WHERE created_ms < ?').run(now - TTL_MS);
   const hash = fingerprint(request);
-  const row = db.prepare('SELECT * FROM idempotency_keys WHERE business_id=? AND key=?').get(businessId, key);
+  let row = db.prepare('SELECT * FROM idempotency_keys WHERE business_id=? AND key=?').get(businessId, key);
+  // A 'pending' row older than STALE_MS is left over from a crash or restart mid-request: let the retry run.
+  if (row && row.state === 'pending' && now - row.created_ms > STALE_MS) { db.prepare('DELETE FROM idempotency_keys WHERE id=?').run(row.id); row = null; }
   if (row) {
     if (row.request_hash !== hash) throw new AppError(422, 'idempotency_key_reused', 'This Idempotency-Key was used for a different request');
     if (row.state === 'pending') throw new AppError(409, 'idempotency_in_progress', 'A request with this Idempotency-Key is still running');

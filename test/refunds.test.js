@@ -7,11 +7,11 @@ import { createApp } from '../src/server.js';
 
 const NOW = Date.parse('2026-12-02T05:00:00Z');
 
-function gateway({ refunds = true, refundFails = false } = {}) {
+function gateway({ refunds = true, refundFails = false, refundThrows = false } = {}) {
   const g = { name: 'fake', calls: [], n: 0 };
   g.request = async a => { g.calls.push(['request', a]); return { ok: true, authority: 'AUTH' + (++g.n), payUrl: 'https://pay.example/' + g.n }; };
   g.verify = async a => { g.calls.push(['verify', a]); return { ok: true, refId: 'REF' + g.n }; };
-  if (refunds) g.refund = async a => { g.calls.push(['refund', a]); await new Promise(r => setTimeout(r, 20)); return refundFails ? { ok: false, error: 'rejected' } : { ok: true, refId: 'RF' + g.n }; };
+  if (refunds) g.refund = async a => { g.calls.push(['refund', a]); await new Promise(r => setTimeout(r, 20)); if (refundThrows) throw new Error('socket hang up'); return refundFails ? { ok: false, error: 'rejected' } : { ok: true, refId: 'RF' + g.n }; };
   return g;
 }
 async function boot(g) {
@@ -108,5 +108,17 @@ test('refund: a gateway without refund() records a manual refund that the owner 
     assert.equal(as, 409); assert.equal(ae.error, 'bad_transition');
     const [ss] = await s.j(`/api/admin/refunds/${r.id}/done`, { method: 'POST', token: s.staff, body: {} });
     assert.equal(ss, 403);
+  } finally { s.close(); }
+});
+
+test('refund: an unknown gateway outcome is never retried automatically; it becomes a manual check', async () => {
+  const g = gateway({ refundThrows: true }), s = await boot(g);
+  try {
+    const bk = await paidAndCancelled(s); await cancel(s, bk.id);
+    const [st, r] = await s.j(`/api/admin/bookings/${bk.id}/refund`, { method: 'POST', token: s.owner, body: {} });
+    assert.equal(st, 200); assert.equal(r.status, 'manual'); assert.match(r.reason, /نامعلوم/);
+    const [s2, e2] = await s.j(`/api/admin/bookings/${bk.id}/refund`, { method: 'POST', token: s.owner, body: {} });
+    assert.equal(s2, 409); assert.equal(e2.error, 'refund_exists');
+    assert.equal(g.calls.filter(c => c[0] === 'refund').length, 1);
   } finally { s.close(); }
 });

@@ -99,3 +99,16 @@ test('idempotency: keys are per business', async () => {
     assert.equal(s, 201); assert.notEqual(d.id, 999);
   } finally { close(); }
 });
+
+test('idempotency: a request left pending by a crash does not block the key for long', async () => {
+  const { db, j, setNow, close } = await boot();
+  try {
+    const bid = db.prepare("SELECT id FROM businesses WHERE slug='leila'").get().id;
+    db.prepare("INSERT INTO idempotency_keys(business_id,key,request_hash,state,created_ms) VALUES(?,?,?,'pending',?)").run(bid, 'crashed-key-01', 'x', NOW);
+    const [, slots] = await j('/api/b/leila/availability?service=1&date=2026-12-05');
+    const [s1, e1] = await j('/api/b/leila/bookings', { method: 'POST', body: slotBody(slots[0]), key: 'crashed-key-01' });
+    assert.equal(s1, 422, JSON.stringify(e1)); // still fresh: treated as the same key in use (different body hash here)
+    setNow(NOW + 3 * 60_000);
+    assert.equal((await j('/api/b/leila/bookings', { method: 'POST', body: slotBody(slots[0]), key: 'crashed-key-01' }))[0], 201);
+  } finally { close(); }
+});

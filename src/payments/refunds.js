@@ -32,9 +32,14 @@ export async function refundDeposit(db, gateway, { businessId, bookingId, reason
   }
   let r;
   try { r = await gateway.refund({ authority: p.authority, refId: p.ref_id, amountRial: toRial(p.amount_toman), description: `بازپرداخت بیعانه نوبت ${b.id}` }); }
-  catch (e) { r = { ok: false, error: String(e?.message || e) }; }
-  if (!r?.ok) {
-    db.prepare('DELETE FROM refunds WHERE id=?').run(id); // nothing moved: the owner may try again
+  catch (e) {
+    // Unknown outcome (network error, timeout): the money may have moved. Never free the claim for a second try;
+    // record it as manual so the owner checks the gateway panel and marks it done.
+    db.prepare("UPDATE refunds SET status='manual', reason=? WHERE id=?").run((text ? text + ' — ' : '') + 'نتیجهٔ درگاه نامعلوم؛ در پنل درگاه بررسی شود', id);
+    return view(db.prepare('SELECT * FROM refunds WHERE id=?').get(id));
+  }
+  if (!r?.ok) { // an explicit refusal: nothing moved
+    db.prepare('DELETE FROM refunds WHERE id=?').run(id); // the owner may try again
     throw new AppError(502, 'refund_failed', r?.error || 'The gateway did not accept the refund');
   }
   db.prepare("UPDATE refunds SET status='done', gateway_ref=?, done_ms=? WHERE id=?").run(String(r.refId || ''), now, id);
