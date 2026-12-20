@@ -31,6 +31,9 @@ import { makeAssistant } from './assistant/engine.js';
 import { withIdempotency } from './idempotency.js';
 import { listEvents, logEvent } from './agents/audit.js';
 import { makeApprovals } from './agents/approvals.js';
+import { makeRegistry } from './agents/registry.js';
+import { businessTools, SCOPES } from './agents/tools.js';
+import { authenticateKey, createKey, listKeys, revokeKey } from './agents/apikeys.js';
 import { bad } from './errors.js';
 
 // Fixed allowlist of static files (no path traversal possible).
@@ -84,7 +87,8 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   // OTP limits are generous per IP because Iranian mobile networks put many users behind one address; per-phone limits live in otp.js.
   const rl = { discover: makeRateLimit(limits.discover ?? 120, 60_000), reviewWrite: makeRateLimit(limits.reviewWrite ?? 20, 3_600_000), report: makeRateLimit(limits.report ?? 10, 3_600_000),
     otpSend: makeRateLimit(limits.otpSend ?? 30, 3_600_000), otpVerify: makeRateLimit(limits.otpVerify ?? 60, 600_000),
-    assistant: makeRateLimit(limits.assistant ?? 40, 60_000), upload: makeRateLimit(limits.upload ?? 40, 3_600_000) };
+    assistant: makeRateLimit(limits.assistant ?? 40, 60_000), upload: makeRateLimit(limits.upload ?? 40, 3_600_000),
+    agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000) };
   const reviewOpts = { blocklist: reviewBlocklist };
   /** The one public booking path (booking page and assistant): phone proof, deposit via the gateway, confirmation message. */
   async function placeBooking(business, body, { requireProof = bookingOtp } = {}) {
@@ -109,6 +113,9 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
       run: (a, ctx) => refundDeposit(db, gateway, { businessId: ctx.businessId, bookingId: a.bookingId, reason: a.reason, actor: `approval:${ctx.approvalId}`, now: ctx.now }),
     },
   });
+  // Business tools for agents and API keys (one registry: schema, scope, risk, audit on every call).
+  const tools = makeRegistry(db, businessTools({ db, approvals, paymentsOn: !!gateway,
+    afterCreate: (business, booking, token) => notifyConfirmation(db, adapters, business, booking, token, baseUrl, now()) }));
   // Customer assistant: always requires an OTP-verified phone for private data and changes, whatever bookingOtp says.
   const assistant = makeAssistant({ db, now, paymentsOn: !!gateway, placeBooking,
     afterCancel: b => notifyCancel(db, adapters, db.prepare('SELECT * FROM businesses WHERE id=?').get(b.business_id), b, now()) });
@@ -158,6 +165,21 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         rl.report.hit(ip, now());
         reviews.reportReview(db, Number(parts[2]), body, { kind: 'public', key: reviews.reporterKey(reportSalt, ip), actor: 'public' }, now());
         return send(202, { ok: true });
+      }
+      // Agent API (v1): API key in Authorization, tools from the registry. Never reaches the owner panel routes.
+      if (parts[1] === 'agent' && parts[2] === 'v1') {
+        rl.agentApi.hit(`ip:${ip}`, now()); // before the key check, so guessing keys is rate limited too
+        const key = authenticateKey(db, req, now());
+        rl.agentApi.hit(`k${key.keyId}`, now());
+        if (req.method === 'GET' && parts[3] === 'tools' && !parts[4]) return send(200, { tools: tools.describe(key.scopes) });
+        if (req.method === 'POST' && parts[3] === 'tools' && parts[4] && !parts[5]) {
+          const ctx = { businessId: key.businessId, actorType: 'api_key', actorId: key.keyId, scopes: key.scopes, now: now() };
+          const r = await withIdempotency(db, { businessId: key.businessId, key: req.headers['idempotency-key'], request: { tool: parts[4], input: body.input ?? {} }, now: now(), status: 200 },
+            async () => ({ result: await tools.invoke(parts[4], body.input ?? {}, ctx) }));
+          if (r.replayed) res.setHeader('idempotent-replay', 'true');
+          return send(r.status, r.body);
+        }
+        throw new AppError(404, 'not_found', 'Not found');
       }
       if (parts[1] === 'platform') {
         if (req.method === 'POST' && parts[2] === 'login') return send(200, platformLogin(db, adminLimiter, body, ip, now()));
@@ -220,6 +242,20 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           admin.requireOwner(user);
           if (req.method === 'GET' && !parts[3]) return send(200, approvals.list(user.businessId, { status: url.searchParams.get('status') || 'pending', now: now() }));
           if (req.method === 'POST' && parts[4] === 'decide') return send(200, await approvals.decide({ businessId: user.businessId, id: parts[3], decision: body.decision, deciderId: user.id, now: now() }));
+        }
+        if (a === 'api-keys') { // owner only; the secret is returned once, at creation
+          admin.requireOwner(user);
+          if (req.method === 'GET' && !parts[3]) return send(200, { keys: listKeys(db, user.businessId), scopes: SCOPES, tools: tools.describe() });
+          if (req.method === 'POST' && !parts[3]) {
+            const k = createKey(db, { businessId: user.businessId, userId: user.id, name: body.name, scopes: body.scopes, allowed: SCOPES, now: now() });
+            logEvent(db, { businessId: user.businessId, actorType: 'owner', actorId: user.id, tool: 'create_api_key', risk: 3, outcome: 'ok', detail: { keyId: k.id, scopes: k.scopes }, now: now() });
+            return send(201, k);
+          }
+          if (req.method === 'POST' && parts[4] === 'revoke') {
+            const k = revokeKey(db, { businessId: user.businessId, id: parts[3], now: now() });
+            logEvent(db, { businessId: user.businessId, actorType: 'owner', actorId: user.id, tool: 'revoke_api_key', risk: 2, outcome: 'ok', detail: { keyId: k.id }, now: now() });
+            return send(200, k);
+          }
         }
         if (req.method === 'GET' && a === 'activity') { admin.requireOwner(user); return send(200, listEvents(db, user.businessId, { before: url.searchParams.get('before'), limit: url.searchParams.get('limit') })); }
         if (a === 'refunds') {
@@ -314,6 +350,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   return {
     server,
     approvals, // for agents and API-key routes (and tests)
+    tools,
     runReminders: async () => {
       expirePending(db, now());
       reviews.autoComplete(db, now());

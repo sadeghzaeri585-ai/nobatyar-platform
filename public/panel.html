@@ -100,6 +100,10 @@
 </section>
 <section id="v-agent" hidden>
  <div class="card"><h2>درخواست‌های منتظر تأیید</h2><p class="sub sm">کارهای حساس (مثل بازپرداخت) که Agentها یا سیستم‌های متصل درخواست کرده‌اند، فقط با تأیید شما انجام می‌شوند.</p><p class="msg" id="ag-m" role="alert"></p><div id="ag-pending"></div></div>
+ <div class="card"><h2>کلیدهای API برای Agentها</h2><p class="sub sm">هر کلید فقط به کسب‌وکار شما و فقط به دسترسی‌هایی که انتخاب می‌کنید وصل است. کلید فقط یک بار نمایش داده می‌شود؛ هر وقت خواستید باطلش کنید.</p>
+  <div id="k-list"></div>
+  <form id="k-form" novalidate style="margin-top:10px"><label for="k-name">نام کلید</label><input id="k-name" maxlength="60" placeholder="مثلاً: پذیرش واتساپ"><div id="k-scopes" style="margin:8px 0"></div><button class="btn sm">ساخت کلید</button></form>
+  <div id="k-new" hidden style="margin-top:10px"><p class="msg ok">کلید ساخته شد. همین حالا آن را کپی و جای امنی نگه دارید؛ دوباره نمایش داده نمی‌شود.</p><input id="k-secret" class="ltr" readonly></div></div>
  <div class="card"><h2>بازپرداخت‌های دستی</h2><p class="sub sm">این مبلغ‌ها را از پنل درگاه به مشتری برگردانید و بعد اینجا «انجام شد» بزنید.</p><div id="ag-refunds"></div></div>
  <div class="card"><h2>گزارش فعالیت</h2><p class="sub sm">هر اقدام Agentها، کلیدهای API و کارهای حساس مدیر. متن پیام‌ها ذخیره نمی‌شود.</p><div class="tw"><table><thead><tr><th>زمان</th><th>انجام‌دهنده</th><th>اقدام</th><th>نتیجه</th></tr></thead><tbody id="ag-rows"></tbody></table></div><button class="btn g sm" id="ag-more" type="button" hidden>موارد قدیمی‌تر</button></div>
 </section>
@@ -151,9 +155,20 @@ async function refund(b){if(!confirm(`بیعانهٔ نوبت ${b.customer} به
 // Approvals, manual refunds and the activity log (owner only).
 const ACTOR={customer:'مشتری',owner:'مدیر',staff:'همکار',api_key:'کلید API',agent:'Agent',system:'سیستم'};
 const OUTC={ok:'انجام شد',denied:'بدون دسترسی',error:'خطا',pending_approval:'منتظر تأیید',approved:'تأیید شد',rejected:'رد شد'};
-const TOOL={refund_deposit:'بازپرداخت بیعانه',search_businesses:'جست‌وجوی کسب‌وکار',get_availability:'ساعت‌های خالی',get_business_info:'اطلاعات کسب‌وکار',list_customer_bookings:'نوبت‌های مشتری',prepare_booking:'پیش‌نویس رزرو',commit_booking:'ثبت نوبت',prepare_reschedule:'پیش‌نویس جابه‌جایی',commit_reschedule:'جابه‌جایی نوبت',prepare_cancel:'پیش‌نویس لغو',commit_cancel:'لغو نوبت',list_bookings:'فهرست نوبت‌ها',request_approval:'درخواست تأیید',ai_understand:'فهم پیام با هوش مصنوعی'};
+const TOOL={refund_deposit:'بازپرداخت بیعانه',search_businesses:'جست‌وجوی کسب‌وکار',get_availability:'ساعت‌های خالی',get_business_info:'اطلاعات کسب‌وکار',list_customer_bookings:'نوبت‌های مشتری',prepare_booking:'پیش‌نویس رزرو',commit_booking:'ثبت نوبت',prepare_reschedule:'پیش‌نویس جابه‌جایی',commit_reschedule:'جابه‌جایی نوبت',prepare_cancel:'پیش‌نویس لغو',commit_cancel:'لغو نوبت',list_bookings:'فهرست نوبت‌ها',request_approval:'درخواست تأیید',request_refund:'درخواست بازپرداخت',create_booking:'ثبت نوبت',verify_phone:'تأیید شماره',create_api_key:'ساخت کلید API',revoke_api_key:'باطل کردن کلید API',ai_understand:'فهم پیام با هوش مصنوعی'};
+const SCOPE_FA={'business:read':'خواندن اطلاعات کسب‌وکار','availability:read':'دیدن ساعت‌های خالی','bookings:read':'دیدن نوبت‌ها (شماره‌ها پوشیده)','bookings:write':'ثبت نوبت','refunds:request':'درخواست بازپرداخت (با تأیید شما)','marketplace:read':'جست‌وجو در بازار'};
+async function keys(){const r=await call('/api/admin/api-keys');
+ $('#k-scopes').replaceChildren(...r.scopes.map(sc=>h('label',{style:'display:flex;gap:6px;align-items:center;font-weight:400'},h('input',{type:'checkbox',value:sc}),SCOPE_FA[sc]||sc)));
+ $('#k-list').replaceChildren(...(r.keys.length?r.keys.map(k=>h('div',{class:'row',style:'justify-content:space-between;align-items:center;border-bottom:1px solid var(--line,#eee);padding:6px 0'},
+  h('div',{},h('b',{},k.name),' ',h('small',{class:'ltr sub'},k.prefix+'…'),h('br'),h('small',{class:'sub'},k.scopes.map(sc=>SCOPE_FA[sc]||sc).join('، ')+(k.lastUsedMs?` · آخرین استفاده ${when(k.lastUsedMs)}`:' · هنوز استفاده نشده'))),
+  k.revokedMs?h('span',{class:'tag cancelled'},'باطل شده'):h('button',{class:'btn g sm',onclick:()=>revokeKey(k)},'باطل کردن'))):[h('p',{class:'sub'},'هنوز کلیدی نساخته‌اید.')]))}
+$('#k-form').onsubmit=async e=>{e.preventDefault();const m=$('#ag-m');m.className='msg';m.textContent='';
+ const scopes=[...$('#k-scopes').querySelectorAll('input:checked')].map(i=>i.value);
+ try{const k=await call('/api/admin/api-keys',{method:'POST',body:{name:$('#k-name').value,scopes}});$('#k-secret').value=k.secret;$('#k-new').hidden=false;$('#k-name').value='';keys()}catch(x){m.className='msg err';m.textContent=errText(x)}};
+async function revokeKey(k){if(!confirm(`کلید «${k.name}» باطل شود؟ هر سیستمی که از آن استفاده می‌کند فوراً قطع می‌شود.`))return;
+ try{await call(`/api/admin/api-keys/${k.id}/revoke`,{method:'POST',body:{}});keys()}catch(e){$('#ag-m').className='msg err';$('#ag-m').textContent=errText(e)}}
 let agBefore=null;
-async function agents(){const m=$('#ag-m');m.className='msg';m.textContent='';agBefore=null;$('#ag-rows').replaceChildren();
+async function agents(){const m=$('#ag-m');m.className='msg';m.textContent='';agBefore=null;$('#ag-rows').replaceChildren();$('#k-new').hidden=true;$('#k-secret').value='';keys().catch(e=>{m.className='msg err';m.textContent=errText(e)});
  try{const [pend,refs]=await Promise.all([call('/api/admin/approvals?status=pending'),call('/api/admin/refunds')]);
   $('#ag-pending').replaceChildren(...(pend.length?pend.map(a=>h('div',{class:'row',style:'justify-content:space-between;align-items:center;border-bottom:1px solid var(--line,#eee);padding:8px 0'},h('div',{},h('b',{},a.summary),h('br'),h('small',{class:'sub'},`درخواست از ${a.requestedBy} · ${when(a.createdMs)}`)),h('div',{},h('button',{class:'btn sm',onclick:()=>decide(a.id,'approve')},'تأیید'),' ',h('button',{class:'btn g sm',onclick:()=>decide(a.id,'reject')},'رد')))):[h('p',{class:'sub'},'درخواستی منتظر تأیید نیست.')]));
   const man=refs.filter(r=>r.status==='manual');

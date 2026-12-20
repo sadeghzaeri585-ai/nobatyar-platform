@@ -128,6 +128,12 @@ CREATE TABLE IF NOT EXISTS approvals(
   status TEXT NOT NULL CHECK(status IN('pending','approved','rejected','expired','failed')),
   decided_by TEXT, decided_ms INTEGER, result TEXT, created_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_approvals_business ON approvals(business_id, status, id);
+-- API keys for agents and partner systems: one business, fixed scopes, only the sha256 is stored, revocable.
+CREATE TABLE IF NOT EXISTS api_keys(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), name TEXT NOT NULL, prefix TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE, scopes TEXT NOT NULL, created_by INTEGER, created_ms INTEGER NOT NULL,
+  last_used_ms INTEGER, revoked_ms INTEGER);
+CREATE INDEX IF NOT EXISTS ix_api_keys_business ON api_keys(business_id);
 -- Marketplace taxonomy (platform-wide reference data): main category (parent_id NULL) → subcategory → catalog service.
 -- legacy_code maps the old businesses.category codes. regulated = needs a licence check before a "verified" badge.
 CREATE TABLE IF NOT EXISTS categories(
