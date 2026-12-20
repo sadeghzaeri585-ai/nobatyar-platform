@@ -181,6 +181,30 @@ CREATE TABLE IF NOT EXISTS images(
 CREATE INDEX IF NOT EXISTS ix_images_business ON images(business_id, kind, status);
 CREATE INDEX IF NOT EXISTS ix_images_status ON images(status, created_ms);
 CREATE INDEX IF NOT EXISTS ix_images_key ON images(storage_key, status);
+-- Products (C1a): a business's own goods. Price and stock live on the variant; every product has at least one variant.
+-- 'draft' is never shown to customers; 'archived' keeps old orders readable. Variants are switched off, never deleted.
+CREATE TABLE IF NOT EXISTS products(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id),
+  title TEXT NOT NULL, description TEXT,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft','active','archived')),
+  created_by TEXT NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_products_business ON products(business_id, status);
+-- on_hand = units in the shop; reserved = units held by unpaid orders (C1b). Available to sell = on_hand - reserved.
+CREATE TABLE IF NOT EXISTS product_variants(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), product_id INTEGER NOT NULL REFERENCES products(id),
+  label TEXT NOT NULL DEFAULT '', sku TEXT, price_toman INTEGER NOT NULL CHECK(price_toman >= 0),
+  track_stock INTEGER NOT NULL DEFAULT 1, on_hand INTEGER NOT NULL DEFAULT 0 CHECK(on_hand >= 0),
+  reserved INTEGER NOT NULL DEFAULT 0 CHECK(reserved >= 0), active INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0,
+  CHECK(reserved <= on_hand));
+CREATE INDEX IF NOT EXISTS ix_variants_product ON product_variants(product_id, sort_order);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_variants_sku ON product_variants(business_id, sku) WHERE sku IS NOT NULL;
+-- Stock ledger: one row per change, never edited. Order reasons (reserve/release/sell) arrive with C1b.
+CREATE TABLE IF NOT EXISTS stock_movements(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), variant_id INTEGER NOT NULL REFERENCES product_variants(id),
+  delta INTEGER NOT NULL, reserved_delta INTEGER NOT NULL DEFAULT 0, on_hand_after INTEGER NOT NULL,
+  reason TEXT NOT NULL CHECK(reason IN ('initial','manual','correction','damaged','returned','reserve','release','sell')),
+  note TEXT, order_id INTEGER, actor TEXT NOT NULL, created_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_stock_variant ON stock_movements(variant_id, id);
 `;
 
 export function openDb(path = ':memory:') {
