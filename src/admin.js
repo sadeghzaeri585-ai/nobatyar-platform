@@ -169,6 +169,7 @@ export function adminSaveSettings(db, user, input) {
     if ('category' in prof) syncLegacyCategory(db, user.businessId, prof.category); // transition: old code and new taxonomy stay in step
     const b = db.prepare('SELECT listed, lat FROM businesses WHERE id=?').get(user.businessId);
     if (b.listed && b.lat == null) throw bad('bad_profile', 'Set a location on the map before listing the business'); // rolls back
+    if (b.listed && db.prepare('SELECT status FROM businesses WHERE id=?').get(user.businessId).status === 'draft') throw bad('publish_first', 'Publish the storefront before listing it in search');
   });
   return { ...out, ...prof };
 }

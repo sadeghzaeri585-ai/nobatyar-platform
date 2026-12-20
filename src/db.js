@@ -215,8 +215,19 @@ export function openDb(path = ':memory:') {
   migrate(db);
   return db;
 }
-/** Runs fn inside BEGIN IMMEDIATE (write lock) so two bookings cannot grab the same slot. */
+/**
+ * Runs fn inside BEGIN IMMEDIATE (write lock) so two bookings cannot grab the same slot.
+ * Called inside an open transaction (the business builder runs several engine calls as one unit), it uses a savepoint
+ * instead, so a failing inner call undoes only its own writes and the outer caller decides about the rest.
+ */
+let savepoints = 0;
 export function tx(db, fn) {
+  if (db.isTransaction) {
+    const sp = `sp${++savepoints}`;
+    db.exec(`SAVEPOINT ${sp}`);
+    try { const r = fn(); db.exec(`RELEASE ${sp}`); return r; }
+    catch (e) { db.exec(`ROLLBACK TO ${sp}`); db.exec(`RELEASE ${sp}`); throw e; }
+  }
   db.exec('BEGIN IMMEDIATE');
   try { const r = fn(); db.exec('COMMIT'); return r; }
   catch (e) { db.exec('ROLLBACK'); throw e; }
@@ -238,6 +249,11 @@ export function migrate(db) {
   if (!has('bookings', 'created_by')) db.exec("ALTER TABLE bookings ADD COLUMN created_by TEXT NOT NULL DEFAULT 'customer'");
   // Taxonomy: optional link from a business's own service to a catalog service (its name, price and duration stay its own).
   if (!has('services', 'catalog_service_id')) db.exec('ALTER TABLE services ADD COLUMN catalog_service_id INTEGER REFERENCES catalog_services(id)');
+  // Business builder (V1): publish state and the storefront settings (model, modules, colours) as validated JSON.
+  // Every business that existed before stays 'live'; only businesses created through the builder start as 'draft'.
+  if (!has('businesses', 'status')) db.exec("ALTER TABLE businesses ADD COLUMN status TEXT NOT NULL DEFAULT 'live'");
+  if (!has('businesses', 'storefront')) db.exec('ALTER TABLE businesses ADD COLUMN storefront TEXT');
+  if (!has('businesses', 'published_ms')) db.exec('ALTER TABLE businesses ADD COLUMN published_ms INTEGER');
   seedCatalog(db);               // inserts missing taxonomy rows only
   backfillBusinessCategories(db); // old businesses.category code → primary category, once per business
 }

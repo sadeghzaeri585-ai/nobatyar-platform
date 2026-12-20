@@ -39,6 +39,9 @@ import { bad } from './errors.js';
 import { holdView, pruneHolds, findLiveHold } from './holds.js';
 import { makeMcp, makePublicRegistry } from './mcp.js';
 import { listProducts, getProduct, saveProduct, adjustStock, stockHistory } from './products.js';
+import { preview as builderPreview, apply as builderApply, snapshot } from './builder/ops.js';
+import { interpret, describe } from './builder/interpret.js';
+import { ownerStorefront, publish, unpublish, publicStorefront, storefrontHead } from './storefront.js';
 
 // Fixed allowlist of static files (no path traversal possible).
 const PUB = fileURLToPath(new URL('../public/', import.meta.url));
@@ -190,6 +193,13 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         res.writeHead(200, { 'content-type': m.type, 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=86400' });
         return res.end(m.body);
       }
+      if (req.method === 'GET' && parts[0] === 's' && /^[a-z0-9-]+$/.test(parts[1] || '') && !parts[2]) { // public storefront, share previews filled on the server
+        let data = null;
+        try { data = publicStorefront(db, getBusiness(db, parts[1])); } catch (e) { if (e.status !== 404) throw e; }
+        const page = readFileSync(PUB + 'store.html', 'utf8').replace('<!--OG-->', data ? storefrontHead(data, baseUrl) : '<title>پیدا نشد</title>');
+        res.writeHead(data ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache' });
+        return res.end(page);
+      }
       if (parts[0] !== 'api') {
         const f = req.method === 'GET' && staticFile(url.pathname);
         if (!f) throw new AppError(404, 'not_found', 'Not found');
@@ -333,6 +343,28 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           }
           if ((req.method === 'DELETE' && parts[3] && !parts[4]) || (req.method === 'POST' && parts[4] === 'delete')) return send(200, removeImage(db, user, Number(parts[3])));
         }
+        if (a === 'builder') { // Voice-to-Business V1: understand → preview (rolled back) → apply (owner only, all or nothing)
+          admin.requireOwner(user);
+          if (req.method === 'POST' && parts[3] === 'interpret' && !parts[4]) {
+            const text = String(body.text ?? '');
+            if (!text.trim() || text.length > 2000) throw new AppError(400, 'bad_text', 'Say or type what you want, up to 2000 characters');
+            return send(200, interpret(text, { currentModel: snapshot(db, user.businessId).model, pending: Array.isArray(body.pending) ? body.pending : [] }));
+          }
+          if (req.method === 'POST' && parts[3] === 'preview' && !parts[4]) return send(200, { storefront: builderPreview(db, user, body.ops, now()), summary: (body.ops || []).map(describe) });
+          if (req.method === 'POST' && parts[3] === 'apply' && !parts[4]) {
+            try {
+              const s = builderApply(db, user, body.ops, now());
+              logEvent(db, { businessId: user.businessId, actorType: 'owner', actorId: String(user.id), agent: 'builder', tool: 'builder_apply', risk: 2, outcome: 'ok', detail: { ops: body.ops.map(o => o.op) }, now: now() });
+              return send(200, { storefront: s });
+            } catch (e) { logEvent(db, { businessId: user.businessId, actorType: 'owner', actorId: String(user.id), agent: 'builder', tool: 'builder_apply', risk: 2, outcome: 'error', detail: { error: e.code || 'error' }, now: now() }); throw e; }
+          }
+        }
+        if (a === 'storefront' && !parts[4]) {
+          if (req.method === 'GET' && !parts[3]) return send(200, ownerStorefront(db, user.businessId, baseUrl));
+          admin.requireOwner(user);
+          if (req.method === 'POST' && parts[3] === 'publish') return send(200, publish(db, user.businessId, now()));
+          if (req.method === 'POST' && parts[3] === 'unpublish') return send(200, unpublish(db, user.businessId));
+        }
         if (a === 'products') { // C1a: staff may read the catalogue; only the owner changes it
           if (req.method === 'GET' && !parts[3]) return send(200, listProducts(db, user.businessId, { status: url.searchParams.get('status') || undefined }));
           if (req.method === 'GET' && parts[3] && !parts[4]) return send(200, getProduct(db, user.businessId, parts[3]));
@@ -355,6 +387,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         const business = getBusiness(db, parts[2]);
         if (req.method === 'GET' && parts[3] === 'info') return send(200, { ...publicProfile(db, business, { paymentsOn: !!gateway, now: now() }), otpRequired: bookingOtp });
         if (req.method === 'GET' && parts[3] === 'reviews') return send(200, reviews.publicReviews(db, business, url.searchParams));
+        if (req.method === 'GET' && parts[3] === 'storefront' && !parts[4]) return send(200, publicStorefront(db, business));
         if (req.method === 'GET' && parts[3] === 'services')
           return send(200, db.prepare('SELECT id,name,duration_min,price FROM services WHERE business_id=? AND active=1 ORDER BY id').all(business.id));
         if (req.method === 'GET' && parts[3] === 'availability') {

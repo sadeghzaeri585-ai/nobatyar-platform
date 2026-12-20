@@ -3,7 +3,8 @@ import { bad, notFound } from './errors.js';
 
 export function getBusiness(db, slug) {
   const b = db.prepare('SELECT * FROM businesses WHERE slug=?').get(slug);
-  if (!b) throw notFound('business_not_found', 'Business not found');
+  // A business the owner has not published (or has taken offline) is invisible to the public, exactly like a missing one.
+  if (!b || b.status === 'draft') throw notFound('business_not_found', 'Business not found');
   return b;
 }
 export function getService(db, businessId, serviceId) {
