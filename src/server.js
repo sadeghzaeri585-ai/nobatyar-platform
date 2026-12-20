@@ -25,8 +25,19 @@ import { adminImages, imageFile, imageQueue, moderateImage, publicMedia, removeI
 import { categoryTree } from './catalog.js';
 import { makeMockGateway, makeZarinpal } from './payments/zarinpal.js';
 import { depositAmount, expirePending, handleCallback, startPayment } from './payments/service.js';
+import { listRefunds, markRefundDone, refundDeposit } from './payments/refunds.js';
 import { bookingWhatsAppLink, notifyCancel, notifyConfirmation, runDueReminders, runReviewRequests } from './notifier.js';
 import { makeAssistant } from './assistant/engine.js';
+import { withIdempotency } from './idempotency.js';
+import { listEvents, logEvent } from './agents/audit.js';
+import { makeApprovals } from './agents/approvals.js';
+import { makeRegistry } from './agents/registry.js';
+import { businessTools, SCOPES } from './agents/tools.js';
+import { authenticateKey, createKey, listKeys, revokeKey } from './agents/apikeys.js';
+import { aiProviderFromEnv, makeAiGateway } from './ai/gateway.js';
+import { bad } from './errors.js';
+import { holdView, pruneHolds, findLiveHold } from './holds.js';
+import { makeMcp, makePublicRegistry } from './mcp.js';
 
 // Fixed allowlist of static files (no path traversal possible).
 const PUB = fileURLToPath(new URL('../public/', import.meta.url));
@@ -73,13 +84,14 @@ function staticFile(path) {
   return { body: readFileSync(PUB + f[0]), type: f[1] + '; charset=utf-8' };
 }
 export function createApp({ db, adapters = defaultAdapters(), gateway = null, baseUrl = 'http://localhost:3000', now = () => Date.now(), map = { provider: 'osm' },
-  reviewBlocklist = [], reportSalt = reviews.randomSalt(), limits = {}, bookingOtp = false, trustProxy = false, mediaDir = null }) {
+  reviewBlocklist = [], reportSalt = reviews.randomSalt(), limits = {}, bookingOtp = false, trustProxy = false, mediaDir = null, aiProvider = null }) {
   const limiter = makeLimiter(), adminLimiter = makeLimiter();
   // Per-IP limits on public endpoints. Behind a reverse proxy, set trustProxy so the real client address is used (see clientIp).
   // OTP limits are generous per IP because Iranian mobile networks put many users behind one address; per-phone limits live in otp.js.
   const rl = { discover: makeRateLimit(limits.discover ?? 120, 60_000), reviewWrite: makeRateLimit(limits.reviewWrite ?? 20, 3_600_000), report: makeRateLimit(limits.report ?? 10, 3_600_000),
     otpSend: makeRateLimit(limits.otpSend ?? 30, 3_600_000), otpVerify: makeRateLimit(limits.otpVerify ?? 60, 600_000),
-    assistant: makeRateLimit(limits.assistant ?? 40, 60_000), upload: makeRateLimit(limits.upload ?? 40, 3_600_000) };
+    assistant: makeRateLimit(limits.assistant ?? 40, 60_000), upload: makeRateLimit(limits.upload ?? 40, 3_600_000),
+    agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000), mcp: makeRateLimit(limits.mcp ?? 60, 60_000) };
   const reviewOpts = { blocklist: reviewBlocklist };
   /** The one public booking path (booking page and assistant): phone proof, deposit via the gateway, confirmation message. */
   async function placeBooking(business, body, { requireProof = bookingOtp } = {}) {
@@ -96,8 +108,24 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
     await notifyConfirmation(db, adapters, business, booking, token, baseUrl, now());
     return { ...publicView(booking), token, whatsapp: bookingWhatsAppLink(business, booking) };
   }
+  // Level 3 actions that an agent or API key may ask for; they run only after the owner approves in the panel.
+  const approvals = makeApprovals(db, {
+    refund_deposit: {
+      validate: a => { if (!(Number.isInteger(Number(a.bookingId)) && Number(a.bookingId) > 0)) throw bad('bad_args', 'bookingId is required'); },
+      summary: a => `بازپرداخت کامل بیعانهٔ نوبت ${Number(a.bookingId)}${a.reason ? ` — ${String(a.reason).slice(0, 120)}` : ''}`,
+      run: (a, ctx) => refundDeposit(db, gateway, { businessId: ctx.businessId, bookingId: a.bookingId, reason: a.reason, actor: `approval:${ctx.approvalId}`, now: ctx.now }),
+    },
+  });
+  // Business tools for agents and API keys (one registry: schema, scope, risk, audit on every call).
+  const tools = makeRegistry(db, businessTools({ db, approvals, paymentsOn: !!gateway,
+    afterCreate: (business, booking, token) => notifyConfirmation(db, adapters, business, booking, token, baseUrl, now()) }));
+  // MCP server (M2): public marketplace tools for outside assistants, or a business's own tools with an API key.
+  const mcp = makeMcp({ db, businessRegistry: tools, publicRegistry: makePublicRegistry(db, { paymentsOn: !!gateway, baseUrl,
+    holdMin: limits.holdMin ?? 10, holdsPerRequester: limits.holdsPerRequester ?? 2, holdsPerBusiness: limits.holdsPerBusiness ?? 5 }) });
+  const baseOrigin = new URL(baseUrl).origin;
   // Customer assistant: always requires an OTP-verified phone for private data and changes, whatever bookingOtp says.
-  const assistant = makeAssistant({ db, now, paymentsOn: !!gateway, placeBooking,
+  const ai = makeAiGateway({ db, provider: aiProvider, now, dailyCalls: limits.aiDailyCalls ?? 300, dailyTokens: limits.aiDailyTokens ?? 150_000 });
+  const assistant = makeAssistant({ db, now, paymentsOn: !!gateway, placeBooking, ai,
     afterCancel: b => notifyCancel(db, adapters, db.prepare('SELECT * FROM businesses WHERE id=?').get(b.business_id), b, now()) });
   async function handle(req, res) {
     const url = new URL(req.url, baseUrl);
@@ -123,6 +151,24 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
         return res.end(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><body style="font-family:Tahoma;max-width:420px;margin:40px auto;padding:0 16px" dir=rtl><h2>درگاه آزمایشی (فقط توسعه)</h2><p>این صفحه جایگزین زرین‌پال است و پولی جابه‌جا نمی‌شود.</p><p><a href="/pay/callback?Authority=${au}&Status=OK">پرداخت موفق</a></p><p><a href="/pay/callback?Authority=${au}&Status=NOK">پرداخت ناموفق</a></p>`);
       }
+      if (url.pathname === '/mcp') {
+        if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST', 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'method_not_allowed', message: 'Use POST (stateless MCP, JSON responses)' })); }
+        // A browser page from another site must not drive this endpoint (DNS rebinding); server-side MCP clients send no Origin.
+        if (req.headers.origin && req.headers.origin !== baseOrigin) throw new AppError(403, 'bad_origin', 'Origin not allowed');
+        let caller;
+        if (req.headers.authorization) {
+          rl.agentApi.hit(`ip:${ip}`, now());
+          const key = authenticateKey(db, req, now());
+          rl.agentApi.hit(`k${key.keyId}`, now());
+          caller = { kind: 'key', key };
+        } else {
+          rl.mcp.hit(ip, now());
+          caller = { kind: 'public', requester: reviews.reporterKey(reportSalt, ip) };
+        }
+        const reply = await mcp.handle(body, caller, now());
+        if (!reply) { res.writeHead(202); return res.end(); }
+        return send(200, reply);
+      }
       if (req.method === 'GET' && parts[0] === 'media') { // approved business photos only
         const m = publicMedia(db, mediaDir, url.pathname);
         if (!m) throw new AppError(404, 'not_found', 'Not found');
@@ -145,6 +191,21 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         rl.report.hit(ip, now());
         reviews.reportReview(db, Number(parts[2]), body, { kind: 'public', key: reviews.reporterKey(reportSalt, ip), actor: 'public' }, now());
         return send(202, { ok: true });
+      }
+      // Agent API (v1): API key in Authorization, tools from the registry. Never reaches the owner panel routes.
+      if (parts[1] === 'agent' && parts[2] === 'v1') {
+        rl.agentApi.hit(`ip:${ip}`, now()); // before the key check, so guessing keys is rate limited too
+        const key = authenticateKey(db, req, now());
+        rl.agentApi.hit(`k${key.keyId}`, now());
+        if (req.method === 'GET' && parts[3] === 'tools' && !parts[4]) return send(200, { tools: tools.describe(key.scopes) });
+        if (req.method === 'POST' && parts[3] === 'tools' && parts[4] && !parts[5]) {
+          const ctx = { businessId: key.businessId, actorType: 'api_key', actorId: key.keyId, scopes: key.scopes, now: now() };
+          const r = await withIdempotency(db, { businessId: key.businessId, key: req.headers['idempotency-key'], request: { tool: parts[4], input: body.input ?? {} }, now: now(), status: 200 },
+            async () => ({ result: await tools.invoke(parts[4], body.input ?? {}, ctx) }));
+          if (r.replayed) res.setHeader('idempotent-replay', 'true');
+          return send(r.status, r.body);
+        }
+        throw new AppError(404, 'not_found', 'Not found');
       }
       if (parts[1] === 'platform') {
         if (req.method === 'POST' && parts[2] === 'login') return send(200, platformLogin(db, adminLimiter, body, ip, now()));
@@ -193,6 +254,41 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           return send(201, publicView(booking));
         }
         if (req.method === 'POST' && a === 'bookings' && parts[4] === 'status') return send(200, admin.adminSetStatus(db, user, Number(parts[3]), body.status, now()));
+        // Deposit refunds: owner only, cancelled bookings only, whole deposit, at most once per payment.
+        if (req.method === 'POST' && a === 'bookings' && parts[4] === 'refund') {
+          admin.requireOwner(user);
+          const ev = { businessId: user.businessId, actorType: 'owner', actorId: user.id, tool: 'refund_deposit', risk: 3, detail: { bookingId: Number(parts[3]) } };
+          try {
+            const r = await refundDeposit(db, gateway, { businessId: user.businessId, bookingId: parts[3], reason: body.reason, actor: `owner:${user.id}`, now: now() });
+            logEvent(db, { ...ev, outcome: 'ok', detail: { bookingId: r.bookingId, status: r.status }, now: now() });
+            return send(200, r);
+          } catch (e) { logEvent(db, { ...ev, outcome: 'error', detail: { bookingId: Number(parts[3]), error: e.code }, now: now() }); throw e; }
+        }
+        if (a === 'approvals') { // Level 3 queue: only the owner sees and decides
+          admin.requireOwner(user);
+          if (req.method === 'GET' && !parts[3]) return send(200, approvals.list(user.businessId, { status: url.searchParams.get('status') || 'pending', now: now() }));
+          if (req.method === 'POST' && parts[4] === 'decide') return send(200, await approvals.decide({ businessId: user.businessId, id: parts[3], decision: body.decision, deciderId: user.id, now: now() }));
+        }
+        if (a === 'api-keys') { // owner only; the secret is returned once, at creation
+          admin.requireOwner(user);
+          if (req.method === 'GET' && !parts[3]) return send(200, { keys: listKeys(db, user.businessId), scopes: SCOPES, tools: tools.describe() });
+          if (req.method === 'POST' && !parts[3]) {
+            const k = createKey(db, { businessId: user.businessId, userId: user.id, name: body.name, scopes: body.scopes, allowed: SCOPES, now: now() });
+            logEvent(db, { businessId: user.businessId, actorType: 'owner', actorId: user.id, tool: 'create_api_key', risk: 3, outcome: 'ok', detail: { keyId: k.id, scopes: k.scopes }, now: now() });
+            return send(201, k);
+          }
+          if (req.method === 'POST' && parts[4] === 'revoke') {
+            const k = revokeKey(db, { businessId: user.businessId, id: parts[3], now: now() });
+            logEvent(db, { businessId: user.businessId, actorType: 'owner', actorId: user.id, tool: 'revoke_api_key', risk: 2, outcome: 'ok', detail: { keyId: k.id }, now: now() });
+            return send(200, k);
+          }
+        }
+        if (req.method === 'GET' && a === 'activity') { admin.requireOwner(user); return send(200, listEvents(db, user.businessId, { before: url.searchParams.get('before'), limit: url.searchParams.get('limit') })); }
+        if (a === 'refunds') {
+          admin.requireOwner(user);
+          if (req.method === 'GET' && !parts[3]) return send(200, listRefunds(db, user.businessId));
+          if (req.method === 'POST' && parts[4] === 'done') return send(200, markRefundDone(db, { businessId: user.businessId, refundId: parts[3], gatewayRef: body.gatewayRef, now: now() }));
+        }
         if (a === 'reviews') {
           admin.requireOwner(user);
           if (req.method === 'GET' && !parts[3]) return send(200, reviews.ownerReviews(db, user, url.searchParams));
@@ -235,9 +331,19 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         if (req.method === 'GET' && parts[3] === 'availability') {
           const svc = getService(db, business.id, Number(url.searchParams.get('service')));
           const staff = url.searchParams.get('staff');
-          return send(200, getAvailability(db, business, svc, url.searchParams.get('date') || '', staff ? Number(staff) : null, now()));
+          const hold = url.searchParams.get('hold') ? findLiveHold(db, business.id, url.searchParams.get('hold'), now()) : null; // the holder sees its own held time
+          return send(200, getAvailability(db, business, svc, url.searchParams.get('date') || '', staff ? Number(staff) : null, now(), { ignoreHoldId: hold?.id ?? 0 }));
         }
-        if (req.method === 'POST' && parts[3] === 'bookings') return send(201, await placeBooking(business, body));
+        if (req.method === 'GET' && parts[3] === 'holds' && parts[4] && !parts[5]) { rl.discover.hit(ip, now()); return send(200, holdView(db, business, parts[4], now())); }
+        if (req.method === 'POST' && parts[3] === 'bookings') {
+          // Optional Idempotency-Key header: a retry with the same key and body returns the first answer, never a second booking.
+          // The phone proof is checked first, so a replay never hands out a booking without the same verified phone.
+          if (bookingOtp) checkPhoneProof(db, body.phoneProof, body.phone, now());
+          const { phoneProof, ...request } = body;
+          const r = await withIdempotency(db, { businessId: business.id, key: req.headers['idempotency-key'], request, now: now() }, () => placeBooking(business, body));
+          if (r.replayed) res.setHeader('idempotent-replay', 'true');
+          return send(r.status, r.body);
+        }
       }
       if (parts[1] === 'bookings' && parts[2]) {
         const id = Number(parts[2]);
@@ -271,8 +377,11 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   const server = http.createServer((req, res) => { handle(req, res).catch(e => { console.error(e); res.writeHead(500); res.end(); }); });
   return {
     server,
+    approvals, // for agents and API-key routes (and tests)
+    tools,
     runReminders: async () => {
       expirePending(db, now());
+      pruneHolds(db, now());
       reviews.autoComplete(db, now());
       return (await runDueReminders(db, adapters, baseUrl, now())) + (await runReviewRequests(db, adapters, baseUrl, now()));
     },
@@ -315,7 +424,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // Photos sit next to the database (in Docker: /data/media on the same volume) unless MEDIA_DIR says otherwise.
   const mediaDir = resolve(process.env.MEDIA_DIR || join(dirname(resolve(process.env.DB_PATH || './nobatyar.db')), 'media'));
   console.log(`Media    : ${mediaDir}`);
-  const app = createApp({ db, adapters, gateway, baseUrl, map, reviewBlocklist, reportSalt: process.env.REPORT_SALT || undefined, bookingOtp, trustProxy, mediaDir });
+  const aiProvider = aiProviderFromEnv();
+  console.log(aiProvider ? `AI       : ${aiProvider.name} (${aiProvider.model}), fallback to rules` : 'AI       : off (rule-based assistant; AI_ASSISTANT=1 to enable)');
+  const limits = { aiDailyCalls: Number(process.env.AI_DAILY_CALLS) || undefined, aiDailyTokens: Number(process.env.AI_DAILY_TOKENS) || undefined };
+  const app = createApp({ db, adapters, gateway, baseUrl, map, reviewBlocklist, reportSalt: process.env.REPORT_SALT || undefined, bookingOtp, trustProxy, mediaDir, aiProvider, limits });
   app.server.listen(port, () => console.log(`Nobatyar API on :${port}`));
   const timers = [
     setInterval(() => app.runReminders().catch(console.error), 60_000),

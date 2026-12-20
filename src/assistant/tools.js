@@ -1,5 +1,6 @@
 // Controlled tools for the customer assistant. Each one wraps existing engine code (search, availability, bookings);
 // the assistant never runs its own SQL against bookings or payments, and every write goes through a confirmation.
+import { logEvent as logAgentEvent } from '../agents/audit.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { search } from '../search.js';
 import { getAvailability } from '../availability.js';
@@ -179,4 +180,18 @@ export function dropConfirmations(db, conversationId, now) {
 export function logEvent(db, conversationId, action, status, now, { businessId = null, detail = null } = {}) {
   db.prepare('INSERT INTO assistant_events(conversation_id,business_id,action,status,detail,created_ms) VALUES(?,?,?,?,?,?)')
     .run(conversationId, businessId, action, status, detail == null ? null : JSON.stringify(detail), now);
+  // Tool calls also go to the shared agent activity log that the owner sees in the panel (no message text, phone masked).
+  const tool = AUDIT_TOOL[action];
+  if (!tool) return;
+  // A commit reports 'ok' or an error code; the other steps report 'ok' or a kind (e.g. business_info 'hours').
+  const failed = action.startsWith('commit_') ? status !== 'ok' : status === 'error';
+  logAgentEvent(db, { businessId, actorType: 'customer', actorId: `conv:${String(conversationId).slice(0, 8)}`, agent: 'assistant', tool: tool[0],
+    scope: 'assistant', risk: tool[1], outcome: failed ? 'error' : 'ok', detail: failed ? { ...(detail || {}), error: status } : detail, now });
 }
+/** Assistant action -> [shared tool name, risk level]. 'understand' and internal steps are not tool calls. */
+const AUDIT_TOOL = {
+  search: ['search_businesses', 1], availability: ['get_availability', 1], business_info: ['get_business_info', 1],
+  list_bookings: ['list_customer_bookings', 1], pay_status: ['list_customer_bookings', 1], verify: ['verify_phone', 1],
+  prepare_book: ['prepare_booking', 1], prepare_cancel: ['prepare_cancel', 1], prepare_reschedule: ['prepare_reschedule', 1],
+  commit_book: ['commit_booking', 2], commit_cancel: ['commit_cancel', 2], commit_reschedule: ['commit_reschedule', 2],
+};

@@ -101,6 +101,52 @@ CREATE TABLE IF NOT EXISTS assistant_events(
   id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL, business_id INTEGER, action TEXT NOT NULL,
   status TEXT NOT NULL, detail TEXT, created_ms INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_assistant_events ON assistant_events(conversation_id, created_ms);
+-- Idempotency keys for retried write requests (public booking): one stored response per (business, key), kept 24 h.
+CREATE TABLE IF NOT EXISTS idempotency_keys(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), key TEXT NOT NULL,
+  request_hash TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN('pending','done')), http_status INTEGER, response TEXT,
+  created_ms INTEGER NOT NULL, UNIQUE(business_id, key));
+CREATE INDEX IF NOT EXISTS ix_idempotency_created ON idempotency_keys(created_ms);
+-- Deposit refunds: started by the owner (or an approved request), one per payment. 'manual' = the owner refunds in the
+-- gateway panel and then marks it done; 'pending' only exists while the gateway call is running.
+CREATE TABLE IF NOT EXISTS refunds(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), booking_id INTEGER NOT NULL REFERENCES bookings(id),
+  payment_id INTEGER NOT NULL UNIQUE REFERENCES payments(id), amount_toman INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK(status IN('pending','manual','done')), gateway_ref TEXT, reason TEXT, actor TEXT NOT NULL,
+  created_ms INTEGER NOT NULL, done_ms INTEGER);
+CREATE INDEX IF NOT EXISTS ix_refunds_business ON refunds(business_id, created_ms);
+-- Agent activity log: every tool call and sensitive action (customer, owner, API key, agent). No message text or secrets.
+CREATE TABLE IF NOT EXISTS agent_events(
+  id INTEGER PRIMARY KEY, business_id INTEGER REFERENCES businesses(id), actor_type TEXT NOT NULL, actor_id TEXT NOT NULL DEFAULT '',
+  agent TEXT NOT NULL DEFAULT '', tool TEXT NOT NULL, scope TEXT NOT NULL DEFAULT '', risk INTEGER NOT NULL DEFAULT 1,
+  outcome TEXT NOT NULL, detail TEXT, approval_id INTEGER, cost_micros INTEGER NOT NULL DEFAULT 0, created_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_agent_events_business ON agent_events(business_id, id);
+-- Human approval queue for Level 3 actions. Executed once, by the owner's approve click.
+CREATE TABLE IF NOT EXISTS approvals(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), action TEXT NOT NULL, args TEXT NOT NULL,
+  summary TEXT NOT NULL, requested_by TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN('pending','approved','rejected','expired','failed')),
+  decided_by TEXT, decided_ms INTEGER, result TEXT, created_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_approvals_business ON approvals(business_id, status, id);
+-- API keys for agents and partner systems: one business, fixed scopes, only the sha256 is stored, revocable.
+CREATE TABLE IF NOT EXISTS api_keys(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), name TEXT NOT NULL, prefix TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE, scopes TEXT NOT NULL, created_by INTEGER, created_ms INTEGER NOT NULL,
+  last_used_ms INTEGER, revoked_ms INTEGER);
+CREATE INDEX IF NOT EXISTS ix_api_keys_business ON api_keys(business_id);
+-- M2: a time an assistant proposed (MCP propose_booking), kept for a few minutes until the customer confirms on the booking
+-- page. Only the sha256 of the hold token is stored. A used or expired hold blocks nothing.
+CREATE TABLE IF NOT EXISTS booking_holds(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), service_id INTEGER NOT NULL REFERENCES services(id),
+  staff_id INTEGER NOT NULL REFERENCES staff(id), start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+  source TEXT NOT NULL DEFAULT 'mcp', requester TEXT NOT NULL DEFAULT '', created_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL,
+  used_ms INTEGER, booking_id INTEGER REFERENCES bookings(id));
+CREATE INDEX IF NOT EXISTS ix_booking_holds_staff ON booking_holds(staff_id, expires_ms);
+CREATE INDEX IF NOT EXISTS ix_booking_holds_business ON booking_holds(business_id, expires_ms);
+-- AI gateway usage per business (or 'platform') per UTC day, for the daily call/token caps.
+CREATE TABLE IF NOT EXISTS ai_usage(
+  bucket TEXT NOT NULL, day TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0,
+  cost_micros INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(bucket, day));
 -- Marketplace taxonomy (platform-wide reference data): main category (parent_id NULL) → subcategory → catalog service.
 -- legacy_code maps the old businesses.category codes. regulated = needs a licence check before a "verified" badge.
 CREATE TABLE IF NOT EXISTS categories(

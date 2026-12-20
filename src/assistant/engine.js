@@ -48,7 +48,7 @@ const errFa = code => ERR_FA[code] || 'انجام نشد. لطفاً دوبار�
  * makeAssistant({ db, now, paymentsOn, placeBooking, afterCancel }) → { handle(body) }.
  * placeBooking(business, body, {requireProof}) is the server's single public booking path (deposit, SMS, gateway).
  */
-export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, placeBooking, afterCancel = async () => {},
+export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, placeBooking, afterCancel = async () => {}, ai = null,
   ttlMs = 30 * 60_000, maxConversations = 5000 }) {
   const convs = new Map(); // id → state; Map order = least recently used first
 
@@ -122,8 +122,18 @@ export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, 
   // ---------- text ----------
   async function onText(x, text) {
     const { c } = x;
-    const u = understand(text, utcMsToLocal(now(), PLATFORM_TZ).date);
-    x.log('understand', u.intent || (u.ordinal != null ? 'pick' : u.yes ? 'yes' : u.no ? 'no' : 'none'));
+    const today = utcMsToLocal(now(), PLATFORM_TZ).date;
+    const u = understand(text, today);
+    // Optional AI fallback: only when the rules found nothing at all. It can fill intent/date/time/earliest/nearby,
+    // never yes/no/phone/choice, so it cannot confirm or pick anything for the customer.
+    let viaAi = false;
+    if (ai?.enabled && !u.intent && !u.yes && !u.no && u.ordinal == null && !u.phone && !c.awaitingConfirm) {
+      let businessId = null;
+      if (c.slug) { try { businessId = getBusiness(db, c.slug).id; } catch { /* unlisted or removed */ } }
+      const extra = await ai.understand(text, { today, businessId });
+      if (extra?.intent) { viaAi = true; for (const k of ['intent', 'date', 'time', 'earliest', 'nearby']) if (extra[k] !== undefined) u[k] = extra[k]; }
+    }
+    x.log('understand', u.intent || (u.ordinal != null ? 'pick' : u.yes ? 'yes' : u.no ? 'no' : 'none'), viaAi ? { detail: { via: 'ai' } } : undefined);
 
     // A typed or spoken "yes" never commits anything: the confirm button is the only way.
     if (u.yes && c.awaitingConfirm) return x.say('برای انجام نهایی، دکمه‌ی «تأیید» روی کارت را بزنید. اگر منصرف شدید، «انصراف» را بزنید.');
