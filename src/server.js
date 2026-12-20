@@ -27,6 +27,7 @@ import { makeMockGateway, makeZarinpal } from './payments/zarinpal.js';
 import { depositAmount, expirePending, handleCallback, startPayment } from './payments/service.js';
 import { bookingWhatsAppLink, notifyCancel, notifyConfirmation, runDueReminders, runReviewRequests } from './notifier.js';
 import { makeAssistant } from './assistant/engine.js';
+import { withIdempotency } from './idempotency.js';
 
 // Fixed allowlist of static files (no path traversal possible).
 const PUB = fileURLToPath(new URL('../public/', import.meta.url));
@@ -237,7 +238,15 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           const staff = url.searchParams.get('staff');
           return send(200, getAvailability(db, business, svc, url.searchParams.get('date') || '', staff ? Number(staff) : null, now()));
         }
-        if (req.method === 'POST' && parts[3] === 'bookings') return send(201, await placeBooking(business, body));
+        if (req.method === 'POST' && parts[3] === 'bookings') {
+          // Optional Idempotency-Key header: a retry with the same key and body returns the first answer, never a second booking.
+          // The phone proof is checked first, so a replay never hands out a booking without the same verified phone.
+          if (bookingOtp) checkPhoneProof(db, body.phoneProof, body.phone, now());
+          const { phoneProof, ...request } = body;
+          const r = await withIdempotency(db, { businessId: business.id, key: req.headers['idempotency-key'], request, now: now() }, () => placeBooking(business, body));
+          if (r.replayed) res.setHeader('idempotent-replay', 'true');
+          return send(r.status, r.body);
+        }
       }
       if (parts[1] === 'bookings' && parts[2]) {
         const id = Number(parts[2]);

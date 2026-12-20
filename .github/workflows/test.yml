@@ -1,0 +1,18 @@
+# Runs the full test suite on every push and pull request. No secrets are needed: tests never touch the network.
+name: test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+      - run: node --version
+      - run: npm test

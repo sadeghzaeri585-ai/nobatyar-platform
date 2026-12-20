@@ -128,7 +128,8 @@
 <div class="mbar" id="mbar"><div><small id="mb1">هنوز خدمتی انتخاب نشده</small><b id="mb2"></b></div><button class="btn" id="mcta" type="button">انتخاب خدمت</button></div>
 </div>
 <script type="module">
-import {$,h,api,toman,jalali,todayIn,addDays,faDigits,latinDigits,fa,errText,stars,avg1,jdate,REPORT_REASONS,otpSentNote} from '/assets/shared.js';
+import {$,h,api,toman,jalali,todayIn,addDays,faDigits,latinDigits,fa,errText,stars,avg1,jdate,REPORT_REASONS,otpSentNote,newRequestKey} from '/assets/shared.js';
+let idem={sig:'',key:''};
 const slug=location.pathname.split('/')[2];
 let biz,services=[],svc=null,pro=null,day=null,slot=null,slotsReq=0;
 const DAYN=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'],WEEK=[6,0,1,2,3,4,5];
@@ -279,7 +280,8 @@ $('#f').onsubmit=async ev=>{ev.preventDefault();const msg=$('#msg');msg.classNam
   if(code.length<5){msg.className='msg err';msg.textContent='کد تأیید را کامل وارد کنید.';$('#oc').focus();lock(false);return}
   try{const r=await api('/api/otp/verify',{method:'POST',body:{phone:$('#p').value,code,purpose:'booking'}});proof={phone:normP($('#p').value),token:r.proof,exp:Date.now()+r.expiresInSec*1000-30000};$('#otpbox').hidden=true;$('#pnote').textContent='✓ شماره تأیید شد.'}
   catch(e){msg.className='msg err';msg.textContent=e.code==='otp_invalid'?`کد اشتباه است${e.triesLeft?` (${fa(e.triesLeft)} تلاش دیگر)`:''}.`:errText(e);if(e.code==='otp_locked'||e.code==='otp_expired'){$('#oc').value='';countdown(0)}lock(false);return}}
- try{const b=await api(`/api/b/${slug}/bookings`,{method:'POST',body:{serviceId:svc.id,start:slot.start,name:$('#n').value,phone:$('#p').value,channel:'web',...(pro?{staffId:pro}:{}),...(proof?{phoneProof:proof.token}:{})}});
+ const bk={serviceId:svc.id,start:slot.start,name:$('#n').value,phone:$('#p').value,channel:'web',...(pro?{staffId:pro}:{})},sig=JSON.stringify(bk);if(idem.sig!==sig)idem={sig,key:newRequestKey()}; // same booking retried = same key, so it is never booked twice
+ try{const b=await api(`/api/b/${slug}/bookings`,{method:'POST',headers:{'idempotency-key':idem.key},body:{...bk,...(proof?{phoneProof:proof.token}:{})}});
   if(b.payUrl){msg.textContent='در حال انتقال به درگاه پرداخت…';location.href=b.payUrl;return}
   $('#grid').hidden=true;$('#mbar').hidden=true;$('#done').hidden=false;
   $('#dd').textContent=`${b.service} · ${jalali(day)} · ساعت ${faDigits(slot.time)}`;$('#dd2').textContent=`${biz.name}${b.staff?' · با '+b.staff:''}`;
