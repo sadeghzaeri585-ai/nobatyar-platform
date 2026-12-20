@@ -134,6 +134,10 @@ CREATE TABLE IF NOT EXISTS api_keys(
   key_hash TEXT NOT NULL UNIQUE, scopes TEXT NOT NULL, created_by INTEGER, created_ms INTEGER NOT NULL,
   last_used_ms INTEGER, revoked_ms INTEGER);
 CREATE INDEX IF NOT EXISTS ix_api_keys_business ON api_keys(business_id);
+-- AI gateway usage per business (or 'platform') per UTC day, for the daily call/token caps.
+CREATE TABLE IF NOT EXISTS ai_usage(
+  bucket TEXT NOT NULL, day TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0, tokens INTEGER NOT NULL DEFAULT 0,
+  cost_micros INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(bucket, day));
 -- Marketplace taxonomy (platform-wide reference data): main category (parent_id NULL) → subcategory → catalog service.
 -- legacy_code maps the old businesses.category codes. regulated = needs a licence check before a "verified" badge.
 CREATE TABLE IF NOT EXISTS categories(

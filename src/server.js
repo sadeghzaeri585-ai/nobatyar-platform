@@ -34,6 +34,7 @@ import { makeApprovals } from './agents/approvals.js';
 import { makeRegistry } from './agents/registry.js';
 import { businessTools, SCOPES } from './agents/tools.js';
 import { authenticateKey, createKey, listKeys, revokeKey } from './agents/apikeys.js';
+import { aiProviderFromEnv, makeAiGateway } from './ai/gateway.js';
 import { bad } from './errors.js';
 
 // Fixed allowlist of static files (no path traversal possible).
@@ -81,7 +82,7 @@ function staticFile(path) {
   return { body: readFileSync(PUB + f[0]), type: f[1] + '; charset=utf-8' };
 }
 export function createApp({ db, adapters = defaultAdapters(), gateway = null, baseUrl = 'http://localhost:3000', now = () => Date.now(), map = { provider: 'osm' },
-  reviewBlocklist = [], reportSalt = reviews.randomSalt(), limits = {}, bookingOtp = false, trustProxy = false, mediaDir = null }) {
+  reviewBlocklist = [], reportSalt = reviews.randomSalt(), limits = {}, bookingOtp = false, trustProxy = false, mediaDir = null, aiProvider = null }) {
   const limiter = makeLimiter(), adminLimiter = makeLimiter();
   // Per-IP limits on public endpoints. Behind a reverse proxy, set trustProxy so the real client address is used (see clientIp).
   // OTP limits are generous per IP because Iranian mobile networks put many users behind one address; per-phone limits live in otp.js.
@@ -117,7 +118,8 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   const tools = makeRegistry(db, businessTools({ db, approvals, paymentsOn: !!gateway,
     afterCreate: (business, booking, token) => notifyConfirmation(db, adapters, business, booking, token, baseUrl, now()) }));
   // Customer assistant: always requires an OTP-verified phone for private data and changes, whatever bookingOtp says.
-  const assistant = makeAssistant({ db, now, paymentsOn: !!gateway, placeBooking,
+  const ai = makeAiGateway({ db, provider: aiProvider, now, dailyCalls: limits.aiDailyCalls ?? 300, dailyTokens: limits.aiDailyTokens ?? 150_000 });
+  const assistant = makeAssistant({ db, now, paymentsOn: !!gateway, placeBooking, ai,
     afterCancel: b => notifyCancel(db, adapters, db.prepare('SELECT * FROM businesses WHERE id=?').get(b.business_id), b, now()) });
   async function handle(req, res) {
     const url = new URL(req.url, baseUrl);
@@ -395,7 +397,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   // Photos sit next to the database (in Docker: /data/media on the same volume) unless MEDIA_DIR says otherwise.
   const mediaDir = resolve(process.env.MEDIA_DIR || join(dirname(resolve(process.env.DB_PATH || './nobatyar.db')), 'media'));
   console.log(`Media    : ${mediaDir}`);
-  const app = createApp({ db, adapters, gateway, baseUrl, map, reviewBlocklist, reportSalt: process.env.REPORT_SALT || undefined, bookingOtp, trustProxy, mediaDir });
+  const aiProvider = aiProviderFromEnv();
+  console.log(aiProvider ? `AI       : ${aiProvider.name} (${aiProvider.model}), fallback to rules` : 'AI       : off (rule-based assistant; AI_ASSISTANT=1 to enable)');
+  const limits = { aiDailyCalls: Number(process.env.AI_DAILY_CALLS) || undefined, aiDailyTokens: Number(process.env.AI_DAILY_TOKENS) || undefined };
+  const app = createApp({ db, adapters, gateway, baseUrl, map, reviewBlocklist, reportSalt: process.env.REPORT_SALT || undefined, bookingOtp, trustProxy, mediaDir, aiProvider, limits });
   app.server.listen(port, () => console.log(`Nobatyar API on :${port}`));
   const timers = [
     setInterval(() => app.runReminders().catch(console.error), 60_000),
