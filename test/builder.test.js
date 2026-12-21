@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { openDb, SCHEMA } from '../src/db.js';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openDb, SCHEMA, inTransaction } from '../src/db.js';
 import { seedSalon, seedOwner } from '../src/seed.js';
 import { createUser } from '../src/auth.js';
 import { createApp } from '../src/server.js';
@@ -82,7 +84,7 @@ test('preview runs the changes and rolls them back; apply keeps them; a failing 
   assert.equal(pv.staff[0].name, 'رضا'); // the owner becomes the first team member
   assert.equal(db.prepare('SELECT COUNT(*) n FROM services WHERE business_id=?').get(u.businessId).n, 0); // nothing kept
   assert.equal(db.prepare('SELECT name FROM businesses WHERE id=?').get(u.businessId).name, 'کسب‌وکار تازه');
-  assert.equal(db.isTransaction, false);
+  assert.equal(inTransaction(db), false);
   // All or nothing: the last change fails (a new service without a duration), so the earlier ones are undone too.
   assert.throws(() => apply(db, u, [...ops, { op: 'upsert_service', name: 'ماساژ', price: 500000 }], NOW), e => e.code === 'missing_duration' && e.details.opIndex === ops.length);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM services WHERE business_id=?').get(u.businessId).n, 0);
@@ -179,7 +181,7 @@ test('HTTP: builder is owner-only; interpret → preview → apply → publish �
 });
 
 test('migration: a database from before the builder opens, gains status/storefront, and its businesses stay live', () => {
-  const path = `/tmp/ny-v1-${process.pid}-${Date.now()}.db`;
+  const path = join(tmpdir(), `ny-v1-${process.pid}-${Date.now()}.db`);
   const old = new DatabaseSync(path);
   old.exec(SCHEMA);
   old.exec("INSERT INTO businesses(id,slug,name,timezone) VALUES(5,'old','قدیمی','Asia/Tehran')");

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openDb, SCHEMA } from '../src/db.js';
 import { seedSalon, seedOwner } from '../src/seed.js';
 import { createUser } from '../src/auth.js';
@@ -127,7 +129,7 @@ test('HTTP: owner manages products and stock; staff can only read; login require
 });
 
 test('migration: a database from before C1a opens, gains the product tables and keeps its data', () => {
-  const path = `/tmp/ny-c1a-${process.pid}-${Date.now()}.db`;
+  const path = join(tmpdir(), `ny-c1a-${process.pid}-${Date.now()}.db`);
   const old = new DatabaseSync(path);
   // The schema as it was before C1a: everything up to (not including) the products block.
   old.exec(SCHEMA.slice(0, SCHEMA.indexOf('-- Products (C1a)')));

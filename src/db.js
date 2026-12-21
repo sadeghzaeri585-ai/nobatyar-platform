@@ -216,13 +216,24 @@ export function openDb(path = ':memory:') {
   return db;
 }
 /**
+ * True while a transaction is open on this connection. DatabaseSync#isTransaction only exists from Node 22.16, but
+ * package.json allows 22.13, so on older versions SQLite itself is asked: a deferred BEGIN fails inside an open
+ * transaction, and outside one it takes no lock and is rolled back at once.
+ */
+export function inTransaction(db) {
+  if (typeof db.isTransaction === 'boolean') return db.isTransaction;
+  try { db.exec('BEGIN'); } catch (e) { if (/within a transaction/i.test(e.message)) return true; throw e; }
+  db.exec('ROLLBACK');
+  return false;
+}
+/**
  * Runs fn inside BEGIN IMMEDIATE (write lock) so two bookings cannot grab the same slot.
  * Called inside an open transaction (the business builder runs several engine calls as one unit), it uses a savepoint
  * instead, so a failing inner call undoes only its own writes and the outer caller decides about the rest.
  */
 let savepoints = 0;
 export function tx(db, fn) {
-  if (db.isTransaction) {
+  if (inTransaction(db)) {
     const sp = `sp${++savepoints}`;
     db.exec(`SAVEPOINT ${sp}`);
     try { const r = fn(); db.exec(`RELEASE ${sp}`); return r; }
