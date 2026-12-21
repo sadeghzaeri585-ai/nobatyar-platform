@@ -11,7 +11,7 @@ import { defaultAdapters, restrictTo } from './channels/index.js';
 import { normalizePhone } from './phone.js';
 import { makeKavenegarAdapter } from './channels/kavenegar.js';
 import { authenticate, login, logout, makeLimiter, makeRateLimit } from './auth.js';
-import { checkPhoneProof, issuePhoneProof, otpLogin, requestOtp, verifyOtp } from './otp.js';
+import { checkPhoneProof, claimProofForBooking, issuePhoneProof, otpLogin, requestOtp, verifyOtp } from './otp.js';
 import * as admin from './admin.js';
 import * as reviews from './reviews.js';
 import { platformAuth, platformLogin, platformLogout } from './platform.js';
@@ -24,7 +24,7 @@ import { understandSearch } from './understand.js';
 import { adminImages, imageFile, imageQueue, moderateImage, publicMedia, removeImage, uploadImage } from './media.js';
 import { categoryTree } from './catalog.js';
 import { makeMockGateway, makeZarinpal } from './payments/zarinpal.js';
-import { depositAmount, expirePending, handleCallback, startPayment } from './payments/service.js';
+import { depositAmount, expirePending, handleCallback, reconcilePending, startPayment } from './payments/service.js';
 import { listRefunds, markRefundDone, refundDeposit } from './payments/refunds.js';
 import { bookingWhatsAppLink, notifyCancel, notifyConfirmation, runDueReminders, runReviewRequests } from './notifier.js';
 import { makeAssistant } from './assistant/engine.js';
@@ -107,14 +107,27 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   const rl = { discover: makeRateLimit(limits.discover ?? 120, 60_000), reviewWrite: makeRateLimit(limits.reviewWrite ?? 20, 3_600_000), report: makeRateLimit(limits.report ?? 10, 3_600_000),
     otpSend: makeRateLimit(limits.otpSend ?? 30, 3_600_000), otpVerify: makeRateLimit(limits.otpVerify ?? 60, 600_000),
     assistant: makeRateLimit(limits.assistant ?? 40, 60_000), upload: makeRateLimit(limits.upload ?? 40, 3_600_000),
-    agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000), mcp: makeRateLimit(limits.mcp ?? 60, 60_000) };
+    agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000), mcp: makeRateLimit(limits.mcp ?? 60, 60_000),
+    book: makeRateLimit(limits.book ?? 20, 600_000) }; // public booking per IP (N1); per-phone caps live in placeBooking
   const reviewOpts = { blocklist: reviewBlocklist };
   /** The one public booking path (booking page and assistant): phone proof, deposit via the gateway, confirmation message. */
   async function placeBooking(business, body, { requireProof = bookingOtp } = {}) {
-    if (requireProof) checkPhoneProof(db, body.phoneProof, body.phone, now());
+    let release = null;
+    if (requireProof) {
+      checkPhoneProof(db, body.phoneProof, body.phone, now());
+      release = claimProofForBooking(db, body.phoneProof, body.phone, now(), limits.bookingsPerProof);
+    }
+    try { return await placeBookingChecked(business, body); }
+    catch (e) { if (release) release(); throw e; } // nothing was kept (slot taken, gateway refused): the use is given back
+  }
+  async function placeBookingChecked(business, body) {
     const wanted = depositAmount(business, getService(db, business.id, Number(body.serviceId)));
     if (wanted > 0) {
       if (!gateway) throw new AppError(503, 'payments_unavailable', 'Online payment is not configured');
+      // One phone may hold only a few unpaid deposits at a time, across all businesses (N1).
+      const phone = normalizePhone(body.phone);
+      const unpaid = phone ? db.prepare("SELECT COUNT(*) n FROM bookings bk JOIN customers c ON c.id=bk.customer_id WHERE c.phone=? AND bk.pay_status='pending'").get(phone).n : 0;
+      if (unpaid >= (limits.unpaidPerPhone ?? 2)) throw new AppError(429, 'too_many_unpaid', 'Pay or cancel your earlier booking first');
       const { booking, token } = createBooking(db, business.slug, body, now(), { pendingPayment: true });
       const r = await startPayment(db, gateway, { booking, amountToman: wanted, baseUrl, now: now() });
       if (!r.ok) throw new AppError(502, 'gateway_error', r.error);
@@ -398,6 +411,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         }
         if (req.method === 'GET' && parts[3] === 'holds' && parts[4] && !parts[5]) { rl.discover.hit(ip, now()); return send(200, holdView(db, business, parts[4], now())); }
         if (req.method === 'POST' && parts[3] === 'bookings') {
+          rl.book.hit(ip, now());
           // Optional Idempotency-Key header: a retry with the same key and body returns the first answer, never a second booking.
           // The phone proof is checked first, so a replay never hands out a booking without the same verified phone.
           if (bookingOtp) checkPhoneProof(db, body.phoneProof, body.phone, now());
@@ -442,7 +456,10 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
     approvals, // for agents and API-key routes (and tests)
     tools,
     runReminders: async () => {
-      expirePending(db, now());
+      if (gateway) { // ask the gateway before giving a slot away (N3); a late "paid" gets its confirmation now
+        const paid = await reconcilePending(db, gateway, now());
+        for (const b of paid) await notifyConfirmation(db, adapters, db.prepare('SELECT * FROM businesses WHERE id=?').get(b.business_id), b, b.token, baseUrl, now());
+      } else expirePending(db, now());
       pruneHolds(db, now());
       if (now() - lastEventPrune >= PRUNE_EVERY_MS) { lastEventPrune = now(); pruneEvents(db, now(), { days: limits.eventRetentionDays ?? 90 }); }
       reviews.autoComplete(db, now());

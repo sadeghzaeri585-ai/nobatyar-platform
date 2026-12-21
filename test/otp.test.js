@@ -182,3 +182,41 @@ test('HTTP: per-IP limit on code requests', async () => {
     assert.deepEqual(st, [200, 200, 429]);
   } finally { s.close(); }
 });
+
+test('N1: one phone proof places at most 3 bookings; a failed booking gives its use back; the proof still reads after', async () => {
+  const s = await serve({ now: () => NOW, app: { bookingOtp: true } });
+  try {
+    const [, slots] = await s.j('/api/b/leila/availability?service=1&date=2026-12-05');
+    await s.j('/api/otp/request', { body: { phone: PHONE, purpose: 'booking' } });
+    const [, v] = await s.j('/api/otp/verify', { body: { phone: PHONE, purpose: 'booking', code: s.sms.last() } });
+    const ok = []; // times at least 2 h apart, so no two bookings overlap
+    for (const x of slots) if (ok.every(y => Math.abs(Date.parse(x.start) - Date.parse(y.start)) >= 2 * 3600_000)) ok.push(x);
+    assert.ok(ok.length >= 4);
+    const bk = i => ({ serviceId: 1, start: ok[i].start, name: 'مریم احمدی', phone: PHONE, phoneProof: v.proof });
+    assert.equal((await s.j('/api/b/leila/bookings', { body: bk(0) }))[0], 201);
+    assert.equal((await s.j('/api/b/leila/bookings', { body: { ...bk(1), name: 'م' } }))[1].error, 'bad_name'); // a failed booking does not use up the proof
+    assert.equal((await s.j('/api/b/leila/bookings', { body: bk(1) }))[0], 201);
+    assert.equal((await s.j('/api/b/leila/bookings', { body: bk(2) }))[0], 201);
+    const [st, e] = await s.j('/api/b/leila/bookings', { body: bk(3) });
+    assert.equal(st, 429); assert.equal(e.error, 'proof_used_up');
+    assert.equal(s.db.prepare('SELECT bookings FROM phone_proofs').get().bookings, 3);
+    assert.doesNotThrow(() => O.checkPhoneProof(s.db, v.proof, PHONE, NOW), 'the proof still works for reading and cancelling');
+  } finally { s.close(); }
+});
+
+test('N1: public booking is rate limited per IP', async () => {
+  const s = await serve({ now: () => NOW, app: { limits: { book: 2 } } });
+  try {
+    const [, slots] = await s.j('/api/b/leila/availability?service=1&date=2026-12-05');
+    const bk = i => ({ serviceId: 1, start: slots[i].start, name: 'مریم احمدی', phone: PHONE });
+    assert.equal((await s.j('/api/b/leila/bookings', { body: bk(0) }))[0], 201);
+    assert.equal((await s.j('/api/b/leila/bookings', { body: bk(1) }))[0], 201);
+    const [st, e] = await s.j('/api/b/leila/bookings', { body: bk(2) });
+    assert.equal(st, 429); assert.equal(e.error, 'too_many_attempts');
+  } finally { s.close(); }
+});
+
+test('N1: migration adds phone_proofs.bookings once', () => {
+  const db = openDb();
+  assert.ok(db.prepare('PRAGMA table_info(phone_proofs)').all().some(c => c.name === 'bookings'));
+});

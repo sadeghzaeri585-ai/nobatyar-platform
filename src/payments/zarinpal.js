@@ -57,7 +57,12 @@ export function makeMockGateway({ baseUrl }) {
   return {
     name: 'mock',
     async request() { const authority = 'MOCK' + String(Date.now()).slice(-8) + String(++n).padStart(4, '0'); return { ok: true, authority, payUrl: `${baseUrl}/pay/mock?authority=${authority}` }; },
-    async verify({ authority }) { return { ok: true, refId: String(900000000 + n), repeated: false, authority }; },
+    // A mock payment is only ever "paid" by the customer pressing the success link on the mock page (the callback), so the
+    // expiry check (reconcile) always hears "not paid" and an abandoned demo booking is released, never auto-confirmed.
+    async verify({ authority, reconcile }) {
+      if (reconcile) return { ok: false, error: 'پرداخت انجام نشده', code: -51 };
+      return { ok: true, refId: String(900000000 + n), repeated: false, authority };
+    },
     async refund() { return { ok: true, refId: 'MOCKREF' + String(++n).padStart(6, '0') }; },
   };
 }
