@@ -165,8 +165,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
     },
   });
   // Business tools for agents and API keys (one registry: schema, scope, risk, audit on every call).
-  const tools = makeRegistry(db, businessTools({ db, approvals, paymentsOn: !!gateway,
-    afterCreate: (business, booking, token) => notifyConfirmation(db, adapters, business, booking, token, baseUrl, now()) }));
+  const tools = makeRegistry(db, businessTools({ db, approvals, paymentsOn: !!gateway, placeBooking }));
   // MCP server (M2): public marketplace tools for outside assistants, or a business's own tools with an API key.
   const mcp = makeMcp({ db, businessRegistry: tools, publicRegistry: makePublicRegistry(db, { paymentsOn: !!gateway, baseUrl,
     holdMin: limits.holdMin ?? 10, holdsPerRequester: limits.holdsPerRequester ?? 2, holdsPerBusiness: limits.holdsPerBusiness ?? 5 }) });

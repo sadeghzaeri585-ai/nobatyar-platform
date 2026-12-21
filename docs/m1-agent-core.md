@@ -35,7 +35,7 @@ M1 هیچ Agent تازه‌ای نمی‌سازد. زیرساختی را می‌
 | `get_business_info` | `business:read` | ۱ | آدرس، ساعت کاری، خدمات و قیمت، سیاست لغو |
 | `get_availability` | `availability:read` | ۱ | ساعت‌های خالی یک خدمت در یک روز |
 | `list_bookings` | `bookings:read` | ۱ | نوبت‌های یک روز؛ شمارهٔ مشتری پوشیده |
-| `create_booking` | `bookings:write` | ۲ | ثبت نوبت با همان موتور و همان بررسی‌های پنل + پیامک تأیید |
+| `create_booking` | `bookings:write` | ۲ | ثبت نوبت از همان مسیر صفحهٔ رزرو عمومی: اگر کسب‌وکار بیعانه می‌گیرد، نوبت ۱۵ دقیقه نگه داشته می‌شود و `payUrl` برای مشتری برمی‌گردد؛ تأیید و پیامک فقط بعد از پرداخت (A1) |
 | `request_refund` | `refunds:request` | ۳ | فقط درخواست؛ بازپرداخت بعد از تأیید مدیر |
 | `search_businesses` | `marketplace:read` | ۱ | جست‌وجو در کسب‌وکارهای فهرست‌شده |
 
