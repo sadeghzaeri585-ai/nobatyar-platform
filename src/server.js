@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -94,6 +95,24 @@ export function clientIp(req, trustProxy = false) {
   return req.socket.remoteAddress || '';
 }
 const PAGES = [[/^\/book\/[a-z0-9-]+$/, 'book.html'], [/^\/m\/\d+$/, 'manage.html']];
+/**
+ * Security headers for every HTML page (N4). The CSP allows only this site's scripts, the map SDKs and the page's own
+ * inline scripts by hash (computed from the page itself, so editing a page needs no header change). No other origin may
+ * frame a page (clickjacking). Inline style attributes stay allowed: they cannot run code. Browsers hash the script text
+ * after turning CRLF into LF, so the hash is taken the same way (a Windows checkout has CRLF files).
+ */
+const MAP_HOSTS = 'https://unpkg.com https://*.neshan.org';
+export function pageHeaders(html) {
+  const hashes = [...String(html).matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type=["']?application\/(?:ld\+)?json)[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(m => `'sha256-${createHash('sha256').update(m[1].replace(/\r\n?/g, '\n'), 'utf8').digest('base64')}'`);
+  const csp = [`default-src 'self'`, `script-src 'self' ${hashes.join(' ')} ${MAP_HOSTS}`.replace(/\s+/g, ' '),
+    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${MAP_HOSTS}`, `font-src 'self' https://fonts.gstatic.com ${MAP_HOSTS}`,
+    `img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org ${MAP_HOSTS}`,
+    `connect-src 'self' ${MAP_HOSTS}`, `media-src 'self' blob:`, `worker-src 'self' blob:`,
+    `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`, `object-src 'none'`].join('; ');
+  return { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp, 'x-frame-options': 'DENY',
+    'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache' };
+}
 function staticFile(path) {
   const f = FILES[path] || (PAGES.find(([re]) => re.test(path)) && [PAGES.find(([re]) => re.test(path))[1], 'text/html']);
   if (!f) return null;
@@ -210,13 +229,13 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         let data = null;
         try { data = publicStorefront(db, getBusiness(db, parts[1])); } catch (e) { if (e.status !== 404) throw e; }
         const page = readFileSync(PUB + 'store.html', 'utf8').replace('<!--OG-->', data ? storefrontHead(data, baseUrl) : '<title>پیدا نشد</title>');
-        res.writeHead(data ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache' });
+        res.writeHead(data ? 200 : 404, pageHeaders(page));
         return res.end(page);
       }
       if (parts[0] !== 'api') {
         const f = req.method === 'GET' && staticFile(url.pathname);
         if (!f) throw new AppError(404, 'not_found', 'Not found');
-        res.writeHead(200, { 'content-type': f.type, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache' });
+        res.writeHead(200, f.type.startsWith('text/html') ? pageHeaders(f.body) : { 'content-type': f.type, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache' });
         return res.end(f.body);
       }
       if (req.method === 'GET' && parts[1] === 'health') return send(200, { ok: true });
