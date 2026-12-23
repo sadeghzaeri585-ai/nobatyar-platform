@@ -107,6 +107,13 @@ CREATE INDEX IF NOT EXISTS ix_assistant_events ON assistant_events(conversation_
 CREATE TABLE IF NOT EXISTS conversations(
   id TEXT PRIMARY KEY, state TEXT NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_conversations_expires ON conversations(expires_ms);
+-- Customer message consent (N10), append-only: the latest row per business, customer and purpose is the current status.
+-- service = reminders and review requests (allowed unless withdrawn); marketing = campaigns (only if granted).
+CREATE TABLE IF NOT EXISTS customer_consents(
+  id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), customer_id INTEGER NOT NULL REFERENCES customers(id),
+  purpose TEXT NOT NULL CHECK(purpose IN('service','marketing')), status TEXT NOT NULL CHECK(status IN('granted','withdrawn')),
+  source TEXT NOT NULL, created_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_customer_consents ON customer_consents(business_id, customer_id, purpose, id);
 -- Idempotency keys for retried write requests (public booking): one stored response per (business, key), kept 24 h.
 CREATE TABLE IF NOT EXISTS idempotency_keys(
   id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), key TEXT NOT NULL,

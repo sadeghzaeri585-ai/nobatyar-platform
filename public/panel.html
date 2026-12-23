@@ -133,7 +133,7 @@
   <div id="bpv" hidden class="card" style="margin-top:12px"></div></div>
  <div class="card"><h2>صفحهٔ عمومی شما</h2><div id="sfbox"></div></div>
 </section>
-<section id="v-cust" hidden><div class="card"><h2>مشتریان</h2><div class="tw"><table><thead><tr><th>نام</th><th>موبایل</th><th>تعداد نوبت</th></tr></thead><tbody id="crows"></tbody></table></div></div></section>
+<section id="v-cust" hidden><div class="card"><h2>مشتریان</h2><div class="tw"><table><thead><tr><th>نام</th><th>موبایل</th><th>تعداد نوبت</th><th>پیام‌ها</th></tr></thead><tbody id="crows"></tbody></table></div></div></section>
 </main>
 </div>
 <script type="module">
@@ -337,7 +337,9 @@ async function imgs(){
   return h('div',{class:'ph-st'},h('h3',{},s.name,s.active?'':h('small',{class:'sub'},' (غیرفعال)')),
    h('div',{class:'ph-grid'},...mine.map(i=>photoCard(i,R.staff,'im-staff')),picker('staff',s.id,mine.some(i=>i.status!=='rejected')?'عکس تازهٔ '+s.name:'عکس '+s.name,'im-staff')))}):[h('p',{class:'empty'},'هنوز همکاری ثبت نشده؛ از بخش «همکاران» اضافه کنید.')]));
  if(!owner)$('#v-img').querySelectorAll('.ph-up,.ph button').forEach(e=>e.hidden=true)}
-async function custs(){const r=await call('/api/admin/customers'),tb=$('#crows');tb.replaceChildren(...r.map(c=>h('tr',{},h('td',{},c.name),h('td',{class:'ltr'},faDigits(c.phone)),h('td',{},fa(c.visits)))))}
+// Messages: the customer's own choice (N10). The owner can see it but not change it.
+const msgCell=m=>!m?'—':[m.service?'یادآوری':'یادآوری قطع',m.marketing?'تبلیغ مجاز':''].filter(Boolean).join(' · ');
+async function custs(){const r=await call('/api/admin/customers'),tb=$('#crows');tb.replaceChildren(...r.map(c=>h('tr',{},h('td',{},c.name),h('td',{class:'ltr'},faDigits(c.phone)),h('td',{},fa(c.visits)),h('td',{class:c.messages&&!c.messages.service?'sub':''},msgCell(c.messages)))))}
 // ---- Business builder (Voice-to-Business V1): understand → preview → save; then publish and share ----
 const BERR={no_ops:'چیزی برای تغییر نفهمیدم.',missing_duration:'مدت یکی از خدمات گفته نشده.',missing_price:'قیمت یکی از خدمات گفته نشده.',module_not_ready:'این بخش هنوز آماده نیست.',service_not_found:'خدمتی با این نام پیدا نشد.',bad_hours:'ساعت کاری درست نیست.',nothing_to_publish:'برای انتشار حداقل یک خدمت با ساعت کاری، یا یک محصول فعال لازم است.',bad_text:'متن خالی یا خیلی طولانی است.',price_too_low:'قیمت محصول فعال حداقل ۱٬۰۰۰ تومان است.'};
 const bErr=e=>BERR[e.code]||errText(e);

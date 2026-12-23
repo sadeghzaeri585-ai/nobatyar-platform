@@ -10,6 +10,7 @@ import { getAvailability, getBusiness, getService } from './availability.js';
 import { cancelBooking, createBooking, getBooking, publicView, rescheduleBooking } from './booking.js';
 import { defaultAdapters, restrictTo } from './channels/index.js';
 import { normalizePhone } from './phone.js';
+import { PURPOSES, preferences, setConsent } from './consents.js';
 import { makeKavenegarAdapter } from './channels/kavenegar.js';
 import { authenticate, login, logout, makeLimiter, makeRateLimit, SESSION_COOKIE, SESSION_MAX_AGE_SEC, sessionCookie } from './auth.js';
 import { checkPhoneProof, claimProofForBooking, issuePhoneProof, otpLogin, requestOtp, verifyOtp } from './otp.js';
@@ -471,6 +472,18 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           return send(200, publicView(b));
         }
         if (req.method === 'POST' && parts[3] === 'reschedule') return send(200, publicView(rescheduleBooking(db, id, body.token, body.start, now())));
+        // The customer's message choices for this salon (N10), from the booking link: stop reminders, allow offers.
+        if (parts[3] === 'preferences' && !parts[4] && (req.method === 'GET' || req.method === 'POST')) {
+          const b = getBooking(db, id);
+          const token = req.method === 'GET' ? url.searchParams.get('token') : body.token;
+          if (typeof token !== 'string' || token !== b.token) throw new AppError(403, 'bad_token', 'Invalid booking token');
+          if (req.method === 'POST') {
+            rl.reviewWrite.hit(ip, now());
+            for (const p of PURPOSES) if (typeof body[p] === 'boolean')
+              setConsent(db, { businessId: b.business_id, customerId: b.customer_id, purpose: p, status: body[p] ? 'granted' : 'withdrawn', source: 'customer:manage_page', now: now() });
+          }
+          return send(200, preferences(db, b.business_id, b.customer_id));
+        }
         if (parts[3] === 'review') {
           if (req.method === 'GET' && !parts[4]) return send(200, reviews.reviewState(db, id, url.searchParams.get('token'), now()));
           if (req.method === 'POST') {

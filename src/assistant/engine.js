@@ -12,6 +12,7 @@ import { AppError } from '../errors.js';
 import { getBusiness, getService } from '../availability.js';
 import { cancelBooking, getBooking, rescheduleBooking } from '../booking.js';
 import { checkPhoneProof } from '../otp.js';
+import { applyConsentCommand, parseConsentCommand } from '../consents.js';
 import { normalizePhone } from '../phone.js';
 import { depositAmount } from '../payments/service.js';
 import { latinDigits } from '../text.js';
@@ -119,6 +120,9 @@ export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, 
   // ---------- text ----------
   async function onText(x, text) {
     const { c } = x;
+    // A whole message that is exactly STOP / «لغو۱۱» / «توقف» (or START / «شروع پیامک») changes message consent (N10).
+    const consentCmd = parseConsentCommand(text);
+    if (consentCmd) { dropTask(x); c.task = { ...newTask('consent'), op: consentCmd }; x.log('understand', 'consent_' + consentCmd); return resume(x); }
     const today = utcMsToLocal(now(), PLATFORM_TZ).date;
     const u = understand(text, today);
     // Optional AI fallback: only when the rules found nothing at all. It can fill intent/date/time/earliest/nearby,
@@ -243,7 +247,20 @@ export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, 
     if (t.kind === 'book') return continueBook(x);
     if (t.kind === 'mine') return showMine(x);
     if (t.kind === 'pay_status') return showPay(x);
+    if (t.kind === 'consent') return applyConsent(x);
     return continueChange(x);
+  }
+
+  // ---------- message consent (N10) ----------
+  function applyConsent(x) {
+    const { c } = x, op = c.task.op;
+    if (needVerified(x, op === 'stop' ? 'قطع پیام‌ها' : 'فعال کردن دوبارهٔ یادآوری‌ها')) return;
+    const r = applyConsentCommand(db, { phone: c.phone, command: op, source: 'customer:assistant', now: now() });
+    x.log('consent', op, { detail: { businesses: r.customers, changed: r.changed } });
+    c.task = null;
+    if (!r.customers) return x.say('با این شماره نوبتی در نوبت‌یار ثبت نشده است و پیامی هم برایتان فرستاده نمی‌شود.');
+    if (op === 'stop') return x.say('باشه. سالن‌هایی که در نوبت‌یار از آن‌ها نوبت گرفته‌اید دیگر یادآوری، درخواست نظر یا پیام تبلیغاتی برایتان نمی‌فرستند. پیامک تأیید و لغو نوبت‌هایی که خودتان ثبت کنید همچنان ارسال می‌شود. برای برگرداندن یادآوری‌ها «شروع پیامک» بنویسید.');
+    x.say('یادآوری نوبت‌ها و درخواست نظر دوباره فعال شد. پیام تبلیغاتی فقط وقتی فرستاده می‌شود که خودتان در صفحهٔ نوبت اجازه بدهید.');
   }
 
   // ---------- booking ----------
