@@ -11,7 +11,7 @@ argument-hint: "[feature, file or concern]"
 | Area | Control | Where |
 |---|---|---|
 | Passwords | scrypt with a salt, timing-safe compare, dummy hash for unknown phones | `auth.js` |
-| Sessions | 64-hex Bearer token, stored as sha256, 12 h expiry, `active=1` check | `auth.js`, `platform.js` |
+| Sessions | 64-hex token, stored as sha256, 12 h expiry (admin 8 h), `active=1` check. Pages: HttpOnly SameSite=Strict cookie (`ny_sess`, `ny_admin` on `/api/platform`), Secure on https; cookie-authenticated writes must carry this site's `Origin`. Scripts: Bearer header | `auth.js`, `platform.js`, `server.js` |
 | Login brute force | 5 failures per phone+IP per 15 min | `makeLimiter` |
 | OTP | HMAC with pepper, 2 min, 5 tries then lock, 60 s resend, 5 codes per hour per phone, per-IP limits, same answer for unknown panel phones, code never in the DB/API/notifications | `otp.js` |
 | Booking by phone | 15-min `phone_proofs` bound to the phone | `otp.js` |

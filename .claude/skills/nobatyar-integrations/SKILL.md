@@ -34,7 +34,7 @@ Provider contracts and error codes are in [references/providers.md](references/p
 - **JSON only.** Errors are `{error:'snake_code', message, ...details}` with a correct HTTP status: 400 validation, 401 auth, 403 forbidden/unverified, 404, 409 conflict, 429 rate limit (with `retryAfterSec` when known), 502 provider failure, 503 feature unavailable.
 - **Namespaces:**
   - Public: `/api/b/:slug/{info,availability,bookings}`, `/api/discover`, `/api/map-config`, `/api/otp/*`, `/api/reviews/*`.
-  - Panel: `/api/admin/*` (Bearer token).
+  - Panel: `/api/admin/*` (HttpOnly session cookie from the pages, or a Bearer token from scripts; cookie writes need a same-site `Origin`).
   - Platform: `/api/platform/*`.
   - Payment redirect: `GET /pay/callback`.
 - **Stability.** `/api/discover` and the booking endpoints are contracts the future Next.js pages and AI agents will rely on. Make additive changes only. A breaking change needs approval.

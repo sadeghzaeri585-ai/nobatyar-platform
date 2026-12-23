@@ -3,7 +3,7 @@
 // functions (services, staff, settings, products). preview() runs the operations inside a real transaction, reads the
 // resulting storefront and rolls everything back; apply() runs the same operations and commits. All or nothing.
 import { bad, conflict } from '../errors.js';
-import { tx } from '../db.js';
+import { tx, inTransaction } from '../db.js';
 import { validate } from '../agents/registry.js';
 import { faNorm } from '../text.js';
 import { adminSaveService, adminSaveStaff, adminSaveSettings } from '../admin.js';
@@ -212,7 +212,7 @@ function runAll(db, user, ops, now) {
 /** Runs the operations for real inside a transaction, reads the result, and rolls everything back. */
 export function preview(db, user, ops, now = Date.now()) {
   validateOps(ops);
-  if (db.isTransaction) throw conflict('busy', 'Try again');
+  if (inTransaction(db)) throw conflict('busy', 'Try again');
   db.exec('BEGIN IMMEDIATE');
   try { runAll(db, user, ops, now); return snapshot(db, user.businessId); }
   finally { db.exec('ROLLBACK'); }

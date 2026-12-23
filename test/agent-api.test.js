@@ -8,14 +8,14 @@ import { makeRegistry, validate } from '../src/agents/registry.js';
 
 const NOW = Date.parse('2026-12-02T05:00:00Z');
 
-async function boot({ limits } = {}) {
+async function boot({ limits, gateway = null } = {}) {
   const db = openDb(); const bid = seedSalon(db);
   seedOwner(db, bid, '09121234567', 'pass-12345');
   createUser(db, { businessId: bid, phone: '09127654321', name: 'سارا', password: 'pass-12345', role: 'staff' });
   const other = db.prepare("INSERT INTO businesses(slug,name) VALUES('other','Other')").run().lastInsertRowid;
   createUser(db, { businessId: other, phone: '09129999999', name: 'دیگری', password: 'pass-12345' });
   let now = NOW;
-  const app = createApp({ db, now: () => now, limits });
+  const app = createApp({ db, now: () => now, limits, gateway });
   await new Promise(r => app.server.listen(0, r));
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const j = async (p, o = {}) => {
@@ -155,4 +155,36 @@ test('registry: rejects malformed tool definitions; validate() covers the schema
   const schema = { type: 'object', required: ['a'], additionalProperties: false, properties: { a: { type: 'integer', minimum: 1 }, b: { type: 'string', enum: ['x', 'y'] }, c: { type: 'boolean' } } };
   validate(schema, { a: 2, b: 'x', c: true });
   for (const bad of [{ a: 0 }, { a: 1.5 }, { a: 1, b: 'z' }, { a: 1, c: 'yes' }, { a: 1, d: 1 }, null, []]) assert.throws(() => validate(schema, bad), e => e.code === 'bad_input');
+});
+
+test('A1: create_booking takes the deposit like the public page: held booking, payUrl for the customer, no token for the agent', async () => {
+  const calls = [];
+  const gateway = { name: 'fake', async request(a) { calls.push(a); return { ok: true, authority: 'AGENT1', payUrl: 'https://pay.example/StartPay/AGENT1' }; },
+    async verify() { return { ok: true, refId: '1' }; } };
+  const s = await boot({ gateway });
+  try {
+    s.db.prepare('UPDATE businesses SET deposit_percent=30 WHERE id=?').run(s.bid);
+    const k = await s.newKey(['bookings:write', 'availability:read']);
+    const [, av] = await s.tool(k.secret, 'get_availability', { serviceId: 1, date: '2026-12-05', staffId: 1 });
+    const [st, r] = await s.tool(k.secret, 'create_booking', { serviceId: 1, start: av.result.slots[0].start, name: 'نرگس', phone: '09122222222', staffId: 1 });
+    assert.equal(st, 200);
+    assert.equal(r.result.payUrl, 'https://pay.example/StartPay/AGENT1'); assert.ok(r.result.depositToman > 0);
+    assert.equal(r.result.token, undefined, 'the customer manage token never goes to the agent');
+    assert.equal(calls.length, 1); assert.equal(calls[0].amountRial, r.result.depositToman * 10);
+    const b = s.db.prepare('SELECT status, pay_status FROM bookings WHERE id=?').get(r.result.id);
+    assert.equal(b.pay_status, 'pending', 'confirmed only after the customer pays');
+    assert.equal(s.db.prepare('SELECT COUNT(*) n FROM notifications WHERE booking_id=?').get(r.result.id).n, 0, 'no confirmation before payment');
+  } finally { s.close(); }
+});
+
+test('A1: with a deposit but no payment gateway, an agent booking is refused (never silently without deposit)', async () => {
+  const s = await boot();
+  try {
+    s.db.prepare('UPDATE businesses SET deposit_percent=30 WHERE id=?').run(s.bid);
+    const k = await s.newKey(['bookings:write', 'availability:read']);
+    const [, av] = await s.tool(k.secret, 'get_availability', { serviceId: 1, date: '2026-12-05', staffId: 1 });
+    const [st, e] = await s.tool(k.secret, 'create_booking', { serviceId: 1, start: av.result.slots[0].start, name: 'نرگس', phone: '09122222222', staffId: 1 });
+    assert.equal(st, 503); assert.equal(e.error, 'payments_unavailable');
+    assert.equal(s.db.prepare('SELECT COUNT(*) n FROM bookings').get().n, 0);
+  } finally { s.close(); }
 });

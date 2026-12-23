@@ -63,15 +63,38 @@ export function createSession(db, u, now = Date.now()) {
   db.prepare('INSERT INTO sessions(user_id,token_hash,expires_ms) VALUES(?,?,?)').run(u.id, sha(token), now + SESSION_MS);
   return { token, user: { id: u.id, name: u.name, role: u.role, businessId: u.business_id } };
 }
-export function authenticate(db, req, now = Date.now()) {
+/**
+ * Sessions reach the server two ways: the panel pages use an HttpOnly cookie that page scripts cannot read (N4), and
+ * scripts, tests and API clients send "Authorization: Bearer <token>". A valid Bearer header wins.
+ */
+export const SESSION_COOKIE = 'ny_sess';
+export const SESSION_MAX_AGE_SEC = SESSION_MS / 1000;
+export function readCookie(req, name) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+export function sessionToken(req, cookieName) {
   const m = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
-  if (!m) throw new AppError(401, 'unauthenticated', 'Login required');
+  if (m) return { token: m[1], via: 'bearer' };
+  const c = readCookie(req, cookieName);
+  return c && /^[a-f0-9]{64}$/.test(c) ? { token: c, via: 'cookie' } : null;
+}
+/** Set-Cookie value for a session (empty token = delete it). Strict SameSite: no other site can send it along. */
+export function sessionCookie(name, token, { maxAgeSec, path = '/api', secure = false }) {
+  return `${name}=${token || ''}; Path=${path}; HttpOnly; SameSite=Strict; Max-Age=${token ? Math.floor(maxAgeSec) : 0}${secure ? '; Secure' : ''}`;
+}
+export function authenticate(db, req, now = Date.now()) {
+  const t = sessionToken(req, SESSION_COOKIE);
+  if (!t) throw new AppError(401, 'unauthenticated', 'Login required');
   const row = db.prepare(`SELECT u.id,u.name,u.role,u.business_id businessId FROM sessions s JOIN users u ON u.id=s.user_id
-    WHERE s.token_hash=? AND s.expires_ms>? AND u.active=1`).get(sha(m[1]), now);
+    WHERE s.token_hash=? AND s.expires_ms>? AND u.active=1`).get(sha(t.token), now);
   if (!row) throw new AppError(401, 'unauthenticated', 'Session expired; please login again');
-  return row;
+  return Object.defineProperty(row, 'via', { value: t.via }); // not enumerable: never sent back in /me
 }
 export function logout(db, req) {
-  const m = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '');
-  if (m) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha(m[1]));
+  const t = sessionToken(req, SESSION_COOKIE);
+  if (t) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(sha(t.token));
 }

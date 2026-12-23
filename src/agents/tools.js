@@ -1,7 +1,6 @@
 // Business-side tools for agents and API keys. Every tool works only on the caller's own business (ctx.businessId),
 // wraps an existing engine function (no new booking logic), and returns compact JSON. Phone numbers are masked in outputs.
 import { getAvailability, getService } from '../availability.js';
-import { publicView } from '../booking.js';
 import * as admin from '../admin.js';
 import { businessFacts, searchBusinesses } from '../assistant/tools.js';
 
@@ -10,10 +9,11 @@ const mask = p => (p ? String(p).slice(0, 4) + '***' + String(p).slice(-3) : p);
 const business = (db, id) => db.prepare('SELECT * FROM businesses WHERE id=?').get(id);
 
 /**
- * deps: { db, approvals, paymentsOn, afterCreate(business, booking, token) } — afterCreate sends the usual confirmation.
+ * deps: { db, approvals, paymentsOn, placeBooking(business, body, opts) } — placeBooking is the server's one public booking
+ * path (deposit via the gateway, per-phone limits, confirmation message), so an agent can never skip the deposit (A1).
  * Scopes: business:read, availability:read, bookings:read, bookings:write, refunds:request.
  */
-export function businessTools({ db, approvals, paymentsOn, afterCreate }) {
+export function businessTools({ db, approvals, paymentsOn, placeBooking }) {
   return [
     {
       name: 'get_business_info', scope: 'business:read', risk: 1,
@@ -44,15 +44,16 @@ export function businessTools({ db, approvals, paymentsOn, afterCreate }) {
     },
     {
       name: 'create_booking', scope: 'bookings:write', risk: 2,
-      description: 'Book a free time for a customer (e.g. after a phone or chat request). Uses the same engine and checks as the panel; no deposit is taken.',
+      description: 'Book a free time for a customer (e.g. after a phone or chat request), with the same rules as the public booking page. If the business takes a deposit, the time is held for 15 minutes and the answer has payUrl and depositToman: send payUrl to the customer; the booking is confirmed only when they pay.',
       input: { type: 'object', required: ['serviceId', 'start', 'name', 'phone'], additionalProperties: false,
         properties: { serviceId: { type: 'integer', minimum: 1 }, start: { type: 'string', maxLength: 40, description: 'ISO time from get_availability' },
           name: { type: 'string', maxLength: 80 }, phone: { type: 'string', maxLength: 20 }, staffId: { type: 'integer', minimum: 1 },
           channel: { type: 'string', enum: ['phone', 'walkin', 'whatsapp', 'telegram', 'bale', 'eitaa', 'sms', 'web'] } } },
       run: async (i, ctx) => {
-        const { booking, token } = admin.adminCreateBooking(db, { businessId: ctx.businessId }, i, ctx.now);
-        await afterCreate(business(db, ctx.businessId), booking, token);
-        return publicView(booking);
+        // No customer OTP here (the business's own key vouches for the request), but the deposit, the notice time and the
+        // per-phone limits are the public ones. The customer's private manage token is never handed to the agent.
+        const { token, ...out } = await placeBooking(business(db, ctx.businessId), { ...i, channel: i.channel || 'phone' }, { requireProof: false });
+        return out;
       },
       auditDetail: (_, r) => ({ bookingId: r.id }),
     },

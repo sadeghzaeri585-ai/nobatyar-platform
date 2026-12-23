@@ -114,6 +114,19 @@ export function checkPhoneProof(db, proof, phoneInput, now = Date.now()) {
   if (!ok) throw new AppError(403, 'phone_unverified', 'Verify the phone number with the SMS code first');
 }
 
+/**
+ * A proof may place only a few bookings (it stays valid for reading, cancelling and rescheduling). Claims one use
+ * atomically before the booking is made; the returned release() gives it back if the booking then fails.
+ */
+export const MAX_BOOKINGS_PER_PROOF = 3;
+export function claimProofForBooking(db, proof, phoneInput, now = Date.now(), max = MAX_BOOKINGS_PER_PROOF) {
+  const phone = normalizePhone(latinDigits(phoneInput ?? ''));
+  const hash = typeof proof === 'string' ? sha(proof) : '';
+  const r = db.prepare('UPDATE phone_proofs SET bookings=bookings+1 WHERE token_hash=? AND phone=? AND expires_ms>? AND bookings<?').run(hash, phone, now, max);
+  if (r.changes !== 1) throw new AppError(429, 'proof_used_up', 'Too many bookings with one verification; verify the phone again');
+  return () => db.prepare('UPDATE phone_proofs SET bookings=bookings-1 WHERE token_hash=? AND bookings>0').run(hash);
+}
+
 /** Panel login with an SMS code instead of a password. Wrong phone and wrong code look the same. */
 export function otpLogin(db, input, now = Date.now()) {
   let phone;

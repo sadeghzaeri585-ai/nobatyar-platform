@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -10,11 +11,11 @@ import { cancelBooking, createBooking, getBooking, publicView, rescheduleBooking
 import { defaultAdapters, restrictTo } from './channels/index.js';
 import { normalizePhone } from './phone.js';
 import { makeKavenegarAdapter } from './channels/kavenegar.js';
-import { authenticate, login, logout, makeLimiter, makeRateLimit } from './auth.js';
-import { checkPhoneProof, issuePhoneProof, otpLogin, requestOtp, verifyOtp } from './otp.js';
+import { authenticate, login, logout, makeLimiter, makeRateLimit, SESSION_COOKIE, SESSION_MAX_AGE_SEC, sessionCookie } from './auth.js';
+import { checkPhoneProof, claimProofForBooking, issuePhoneProof, otpLogin, requestOtp, verifyOtp } from './otp.js';
 import * as admin from './admin.js';
 import * as reviews from './reviews.js';
-import { platformAuth, platformLogin, platformLogout } from './platform.js';
+import { ADMIN_COOKIE, ADMIN_MAX_AGE_SEC, platformAuth, platformLogin, platformLogout } from './platform.js';
 import { catalogAdminTree, saveCategory, saveCatalogService } from './catalog-admin.js';
 import { paymentsReport } from './reports.js';
 import { publicProfile } from './profile.js';
@@ -24,7 +25,7 @@ import { understandSearch } from './understand.js';
 import { adminImages, imageFile, imageQueue, moderateImage, publicMedia, removeImage, uploadImage } from './media.js';
 import { categoryTree } from './catalog.js';
 import { makeMockGateway, makeZarinpal } from './payments/zarinpal.js';
-import { depositAmount, expirePending, handleCallback, startPayment } from './payments/service.js';
+import { depositAmount, expirePending, handleCallback, reconcilePending, startPayment } from './payments/service.js';
 import { listRefunds, markRefundDone, refundDeposit } from './payments/refunds.js';
 import { bookingWhatsAppLink, notifyCancel, notifyConfirmation, runDueReminders, runReviewRequests } from './notifier.js';
 import { makeAssistant } from './assistant/engine.js';
@@ -94,6 +95,24 @@ export function clientIp(req, trustProxy = false) {
   return req.socket.remoteAddress || '';
 }
 const PAGES = [[/^\/book\/[a-z0-9-]+$/, 'book.html'], [/^\/m\/\d+$/, 'manage.html']];
+/**
+ * Security headers for every HTML page (N4). The CSP allows only this site's scripts, the map SDKs and the page's own
+ * inline scripts by hash (computed from the page itself, so editing a page needs no header change). No other origin may
+ * frame a page (clickjacking). Inline style attributes stay allowed: they cannot run code. Browsers hash the script text
+ * after turning CRLF into LF, so the hash is taken the same way (a Windows checkout has CRLF files).
+ */
+const MAP_HOSTS = 'https://unpkg.com https://*.neshan.org';
+export function pageHeaders(html) {
+  const hashes = [...String(html).matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type=["']?application\/(?:ld\+)?json)[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(m => `'sha256-${createHash('sha256').update(m[1].replace(/\r\n?/g, '\n'), 'utf8').digest('base64')}'`);
+  const csp = [`default-src 'self'`, `script-src 'self' ${hashes.join(' ')} ${MAP_HOSTS}`.replace(/\s+/g, ' '),
+    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${MAP_HOSTS}`, `font-src 'self' https://fonts.gstatic.com ${MAP_HOSTS}`,
+    `img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org ${MAP_HOSTS}`,
+    `connect-src 'self' ${MAP_HOSTS}`, `media-src 'self' blob:`, `worker-src 'self' blob:`,
+    `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`, `object-src 'none'`].join('; ');
+  return { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': csp, 'x-frame-options': 'DENY',
+    'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache' };
+}
 function staticFile(path) {
   const f = FILES[path] || (PAGES.find(([re]) => re.test(path)) && [PAGES.find(([re]) => re.test(path))[1], 'text/html']);
   if (!f) return null;
@@ -107,14 +126,27 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   const rl = { discover: makeRateLimit(limits.discover ?? 120, 60_000), reviewWrite: makeRateLimit(limits.reviewWrite ?? 20, 3_600_000), report: makeRateLimit(limits.report ?? 10, 3_600_000),
     otpSend: makeRateLimit(limits.otpSend ?? 30, 3_600_000), otpVerify: makeRateLimit(limits.otpVerify ?? 60, 600_000),
     assistant: makeRateLimit(limits.assistant ?? 40, 60_000), upload: makeRateLimit(limits.upload ?? 40, 3_600_000),
-    agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000), mcp: makeRateLimit(limits.mcp ?? 60, 60_000) };
+    agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000), mcp: makeRateLimit(limits.mcp ?? 60, 60_000),
+    book: makeRateLimit(limits.book ?? 20, 600_000) }; // public booking per IP (N1); per-phone caps live in placeBooking
   const reviewOpts = { blocklist: reviewBlocklist };
   /** The one public booking path (booking page and assistant): phone proof, deposit via the gateway, confirmation message. */
   async function placeBooking(business, body, { requireProof = bookingOtp } = {}) {
-    if (requireProof) checkPhoneProof(db, body.phoneProof, body.phone, now());
+    let release = null;
+    if (requireProof) {
+      checkPhoneProof(db, body.phoneProof, body.phone, now());
+      release = claimProofForBooking(db, body.phoneProof, body.phone, now(), limits.bookingsPerProof);
+    }
+    try { return await placeBookingChecked(business, body); }
+    catch (e) { if (release) release(); throw e; } // nothing was kept (slot taken, gateway refused): the use is given back
+  }
+  async function placeBookingChecked(business, body) {
     const wanted = depositAmount(business, getService(db, business.id, Number(body.serviceId)));
     if (wanted > 0) {
       if (!gateway) throw new AppError(503, 'payments_unavailable', 'Online payment is not configured');
+      // One phone may hold only a few unpaid deposits at a time, across all businesses (N1).
+      const phone = normalizePhone(body.phone);
+      const unpaid = phone ? db.prepare("SELECT COUNT(*) n FROM bookings bk JOIN customers c ON c.id=bk.customer_id WHERE c.phone=? AND bk.pay_status='pending'").get(phone).n : 0;
+      if (unpaid >= (limits.unpaidPerPhone ?? 2)) throw new AppError(429, 'too_many_unpaid', 'Pay or cancel your earlier booking first');
       const { booking, token } = createBooking(db, business.slug, body, now(), { pendingPayment: true });
       const r = await startPayment(db, gateway, { booking, amountToman: wanted, baseUrl, now: now() });
       if (!r.ok) throw new AppError(502, 'gateway_error', r.error);
@@ -133,12 +165,28 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
     },
   });
   // Business tools for agents and API keys (one registry: schema, scope, risk, audit on every call).
-  const tools = makeRegistry(db, businessTools({ db, approvals, paymentsOn: !!gateway,
-    afterCreate: (business, booking, token) => notifyConfirmation(db, adapters, business, booking, token, baseUrl, now()) }));
+  const tools = makeRegistry(db, businessTools({ db, approvals, paymentsOn: !!gateway, placeBooking }));
   // MCP server (M2): public marketplace tools for outside assistants, or a business's own tools with an API key.
   const mcp = makeMcp({ db, businessRegistry: tools, publicRegistry: makePublicRegistry(db, { paymentsOn: !!gateway, baseUrl,
     holdMin: limits.holdMin ?? 10, holdsPerRequester: limits.holdsPerRequester ?? 2, holdsPerBusiness: limits.holdsPerBusiness ?? 5 }) });
   const baseOrigin = new URL(baseUrl).origin;
+  const secureCookies = baseOrigin.startsWith('https:');
+  const ownerCookie = { path: '/api', maxAgeSec: SESSION_MAX_AGE_SEC, secure: secureCookies };
+  const adminCookie = { path: '/api/platform', maxAgeSec: ADMIN_MAX_AGE_SEC, secure: secureCookies };
+  /**
+   * Login answer (N4). The panel pages ask for a cookie session ("X-Session: cookie"): the token goes only into an HttpOnly
+   * cookie and is left out of the JSON, so no page script ever holds it. Other clients get the token as before.
+   */
+  const sessionReply = (req, res, name, opts, r) => {
+    if (req.headers['x-session'] !== 'cookie') return r;
+    res.setHeader('set-cookie', sessionCookie(name, r.token, opts));
+    const { token, ...rest } = r;
+    return rest;
+  };
+  /** A cookie rides along on every request the browser makes, so a cookie-authenticated change must come from this site. */
+  const sameSiteOnly = (req, who) => {
+    if (who.via === 'cookie' && req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin !== baseOrigin) throw new AppError(403, 'bad_origin', 'Origin not allowed');
+  };
   // Activity-log retention runs with the reminders, at most every 6 hours.
   const PRUNE_EVERY_MS = 6 * 3600_000; let lastEventPrune = -Infinity;
   // Customer assistant: always requires an OTP-verified phone for private data and changes, whatever bookingOtp says.
@@ -197,13 +245,13 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         let data = null;
         try { data = publicStorefront(db, getBusiness(db, parts[1])); } catch (e) { if (e.status !== 404) throw e; }
         const page = readFileSync(PUB + 'store.html', 'utf8').replace('<!--OG-->', data ? storefrontHead(data, baseUrl) : '<title>پیدا نشد</title>');
-        res.writeHead(data ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache' });
+        res.writeHead(data ? 200 : 404, pageHeaders(page));
         return res.end(page);
       }
       if (parts[0] !== 'api') {
         const f = req.method === 'GET' && staticFile(url.pathname);
         if (!f) throw new AppError(404, 'not_found', 'Not found');
-        res.writeHead(200, { 'content-type': f.type, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache' });
+        res.writeHead(200, f.type.startsWith('text/html') ? pageHeaders(f.body) : { 'content-type': f.type, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cache-control': 'no-cache' });
         return res.end(f.body);
       }
       if (req.method === 'GET' && parts[1] === 'health') return send(200, { ok: true });
@@ -233,9 +281,10 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         throw new AppError(404, 'not_found', 'Not found');
       }
       if (parts[1] === 'platform') {
-        if (req.method === 'POST' && parts[2] === 'login') return send(200, platformLogin(db, adminLimiter, body, ip, now()));
-        if (req.method === 'POST' && parts[2] === 'logout') { platformLogout(db, req); return send(200, { ok: true }); }
+        if (req.method === 'POST' && parts[2] === 'login') return send(200, sessionReply(req, res, ADMIN_COOKIE, adminCookie, platformLogin(db, adminLimiter, body, ip, now())));
+        if (req.method === 'POST' && parts[2] === 'logout') { platformLogout(db, req); res.setHeader('set-cookie', sessionCookie(ADMIN_COOKIE, '', adminCookie)); return send(200, { ok: true }); }
         const pa = platformAuth(db, req, now());
+        sameSiteOnly(req, pa);
         if (req.method === 'GET' && parts[2] === 'me') return send(200, pa);
         if (req.method === 'GET' && parts[2] === 'queue') return send(200, reviews.moderationQueue(db, url.searchParams));
         if (req.method === 'POST' && parts[2] === 'reviews' && parts[4] === 'moderate') return send(200, reviews.moderate(db, pa, Number(parts[3]), body, now()));
@@ -264,11 +313,12 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         if (body.purpose !== 'booking') throw new AppError(400, 'bad_purpose', 'Use /api/auth/otp for panel login');
         return send(200, issuePhoneProof(db, verifyOtp(db, body, now()), now()));
       }
-      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'otp') { rl.otpVerify.hit(ip, now()); return send(200, otpLogin(db, body, now())); }
-      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'login') return send(200, login(db, limiter, body, ip, now()));
-      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'logout') { logout(db, req); return send(200, { ok: true }); }
+      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'otp') { rl.otpVerify.hit(ip, now()); return send(200, sessionReply(req, res, SESSION_COOKIE, ownerCookie, otpLogin(db, body, now()))); }
+      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'login') return send(200, sessionReply(req, res, SESSION_COOKIE, ownerCookie, login(db, limiter, body, ip, now())));
+      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'logout') { logout(db, req); res.setHeader('set-cookie', sessionCookie(SESSION_COOKIE, '', ownerCookie)); return send(200, { ok: true }); }
       if (parts[1] === 'admin') {
         const user = authenticate(db, req, now());
+        sameSiteOnly(req, user);
         const a = parts[2];
         if (req.method === 'GET' && a === 'me') return send(200, { ...user, business: db.prepare('SELECT slug,name,timezone,whatsapp,deposit_percent AS depositPercent,about,address,city,phone,category,lat,lng,listed FROM businesses WHERE id=?').get(user.businessId) });
         if (req.method === 'GET' && a === 'bookings') return send(200, admin.adminBookings(db, user, url.searchParams.get('date'), now()));
@@ -398,6 +448,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         }
         if (req.method === 'GET' && parts[3] === 'holds' && parts[4] && !parts[5]) { rl.discover.hit(ip, now()); return send(200, holdView(db, business, parts[4], now())); }
         if (req.method === 'POST' && parts[3] === 'bookings') {
+          rl.book.hit(ip, now());
           // Optional Idempotency-Key header: a retry with the same key and body returns the first answer, never a second booking.
           // The phone proof is checked first, so a replay never hands out a booking without the same verified phone.
           if (bookingOtp) checkPhoneProof(db, body.phoneProof, body.phone, now());
@@ -442,7 +493,10 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
     approvals, // for agents and API-key routes (and tests)
     tools,
     runReminders: async () => {
-      expirePending(db, now());
+      if (gateway) { // ask the gateway before giving a slot away (N3); a late "paid" gets its confirmation now
+        const paid = await reconcilePending(db, gateway, now());
+        for (const b of paid) await notifyConfirmation(db, adapters, db.prepare('SELECT * FROM businesses WHERE id=?').get(b.business_id), b, b.token, baseUrl, now());
+      } else expirePending(db, now());
       pruneHolds(db, now());
       if (now() - lastEventPrune >= PRUNE_EVERY_MS) { lastEventPrune = now(); pruneEvents(db, now(), { days: limits.eventRetentionDays ?? 90 }); }
       reviews.autoComplete(db, now());
