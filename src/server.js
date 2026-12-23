@@ -498,6 +498,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         for (const b of paid) await notifyConfirmation(db, adapters, db.prepare('SELECT * FROM businesses WHERE id=?').get(b.business_id), b, b.token, baseUrl, now());
       } else expirePending(db, now());
       pruneHolds(db, now());
+      assistant.prune(now()); // expired assistant conversations (N9)
       if (now() - lastEventPrune >= PRUNE_EVERY_MS) { lastEventPrune = now(); pruneEvents(db, now(), { days: limits.eventRetentionDays ?? 90 }); }
       reviews.autoComplete(db, now());
       return (await runDueReminders(db, adapters, baseUrl, now())) + (await runReviewRequests(db, adapters, baseUrl, now()));

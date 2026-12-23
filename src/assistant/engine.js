@@ -8,7 +8,6 @@
 //                       5 minutes, idempotent), ownership checks again at commit, activity log without message text.
 // The understanding step (nlu.js) is rule-based and can later be swapped for an approved model behind the same
 // `understand(text, today)` contract; the model would still only choose among these tools, never touch the DB.
-import { randomBytes } from 'node:crypto';
 import { AppError } from '../errors.js';
 import { getBusiness, getService } from '../availability.js';
 import { cancelBooking, getBooking, rescheduleBooking } from '../booking.js';
@@ -18,6 +17,7 @@ import { depositAmount } from '../payments/service.js';
 import { latinDigits } from '../text.js';
 import { utcMsToLocal } from '../time.js';
 import { understand } from './nlu.js';
+import { makeConversationStore } from './state.js';
 import * as T from './tools.js';
 
 const PLATFORM_TZ = 'Asia/Tehran';
@@ -50,21 +50,18 @@ const errFa = code => ERR_FA[code] || 'انجام نشد. لطفاً دوبار�
  */
 export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, placeBooking, afterCancel = async () => {}, ai = null,
   ttlMs = 30 * 60_000, maxConversations = 5000 }) {
-  const convs = new Map(); // id → state; Map order = least recently used first
+  // Conversation state lives in SQLite (survives a restart); phone, proof, name and location only in memory (state.js).
+  const store = makeConversationStore(db, { now, ttlMs, maxPrivate: maxConversations });
 
-  const fresh = () => ({ id: randomBytes(16).toString('hex'), task: null, list: null, seq: 0, slug: null, infoKind: null,
-    phone: null, proof: null, proofUntil: 0, name: null, location: null, awaitingConfirm: false });
-  function conversation(id) {
-    const t = now();
-    for (const [k, c] of convs) { if (t - c.at > ttlMs) convs.delete(k); else break; }
-    const c = (typeof id === 'string' && /^[a-f0-9]{32}$/.test(id) && convs.get(id)) || fresh();
-    convs.delete(c.id); c.at = t; convs.set(c.id, c);
-    while (convs.size > maxConversations) convs.delete(convs.keys().next().value);
-    return c;
+  /** One request at a time per conversation; the state is loaded first and always written back, even after an error. */
+  function handle(body = {}) {
+    return store.serialize(body.conversationId, async () => {
+      const c = store.load(body.conversationId);
+      try { return await handleIn(c, body); } finally { store.save(c); }
+    });
   }
 
-  async function handle(body = {}) {
-    const c = conversation(body.conversationId);
+  async function handleIn(c, body) {
     const out = [];
     const x = {
       c, out,
@@ -491,5 +488,5 @@ export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, 
     }
   }
 
-  return { handle, conversations: convs };
+  return { handle, prune: t => store.prune(t) };
 }

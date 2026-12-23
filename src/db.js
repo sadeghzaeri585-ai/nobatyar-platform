@@ -101,6 +101,12 @@ CREATE TABLE IF NOT EXISTS assistant_events(
   id INTEGER PRIMARY KEY, conversation_id TEXT NOT NULL, business_id INTEGER, action TEXT NOT NULL,
   status TEXT NOT NULL, detail TEXT, created_ms INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_assistant_events ON assistant_events(conversation_id, created_ms);
+-- Customer assistant conversations, kept across restarts (N9). id = sha256 of the conversation id. state holds only the
+-- task without its free text, the last offered list and the salon in focus: never message text, phone, phone proof,
+-- name or location (see assistant/state.js). A marketplace conversation can span salons, so it has no business_id.
+CREATE TABLE IF NOT EXISTS conversations(
+  id TEXT PRIMARY KEY, state TEXT NOT NULL, created_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_conversations_expires ON conversations(expires_ms);
 -- Idempotency keys for retried write requests (public booking): one stored response per (business, key), kept 24 h.
 CREATE TABLE IF NOT EXISTS idempotency_keys(
   id INTEGER PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES businesses(id), key TEXT NOT NULL,
