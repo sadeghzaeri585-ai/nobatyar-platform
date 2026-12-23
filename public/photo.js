@@ -49,9 +49,10 @@ export async function toBase64(blob) {
   return btoa(s);
 }
 
-/** A private photo (pending ones too) as an object URL, fetched with the session token. */
-export async function privateImageUrl(path, token) {
-  const r = await fetch(path, { headers: { authorization: 'Bearer ' + token } });
+/** A private photo (pending ones too) as an object URL, fetched with the session cookie (or a token, if given). */
+export async function privateImageUrl(path, token = null) {
+  // The panels send their HttpOnly session cookie automatically (same origin); a token is only for other callers.
+  const r = await fetch(path, { credentials: 'same-origin', headers: token ? { authorization: 'Bearer ' + token } : {} });
   if (!r.ok) throw new Error('image ' + r.status);
   return URL.createObjectURL(await r.blob());
 }

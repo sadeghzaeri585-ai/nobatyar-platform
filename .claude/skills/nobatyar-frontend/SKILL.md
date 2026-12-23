@@ -35,7 +35,7 @@ argument-hint: "[page or component]"
   - WebOTP via `navigator.credentials` on https.
   - `setGo()` keeps the three CTA labels in sync.
 - **`panel.html` (owner panel, Linear-style).**
-  - Token in `sessionStorage` (`ny-tok`), dropped on 401. Login by password or SMS code (`/api/auth/otp`).
+  - Session in an HttpOnly `ny_sess` cookie (login sends `X-Session: cookie`; the page never sees or stores a token). On 401 show the login. Login by password or SMS code (`/api/auth/otp`). The platform page uses its own `ny_admin` cookie (path `/api/platform`).
   - Sections: bookings of the day, services, staff, customers, payments (Stripe-style), reviews, settings. Read the file for the current structure before editing.
   - Refresh dependent widgets after a mutation, for example `rkpisRefresh` after a review reply.
 - **`discover.html`.** List and map views, radius or bounds search, category chips.

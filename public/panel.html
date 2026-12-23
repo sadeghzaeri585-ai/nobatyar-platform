@@ -141,20 +141,22 @@ import {$,h,api,fa,toman,jalali,jalaliShort,todayIn,addDays,timeIn,faDigits,lati
 import {loadMap,nodeMarker,locate,DEFAULT_CENTER} from '/assets/map.js';
 import {listen,voiceSupported,voiceAllowed,allowVoice,VOICE_CONSENT} from '/assets/voice.js';
 import {resizeForUpload,toBase64,privateImageUrl,ACCEPT,PhotoError} from '/assets/photo.js';
-let token=null,me=null,date=null;try{token=sessionStorage.getItem('ny-tok')}catch{}
+// The session lives in an HttpOnly cookie that this page cannot read (N4); nothing about it is kept in storage.
+let me=null,date=null;try{sessionStorage.removeItem('ny-tok')}catch{} // a token saved by an older version
 const ST={confirmed:'تأییدشده',cancelled:'لغو',completed:'انجام‌شده',no_show:'حضور نیافت'};
 const TAB=[['v-day','نوبت‌ها'],['v-build','سازنده (صدا)'],['v-pay','پرداخت‌ها'],['v-rev','نظرات'],['v-svc','خدمات'],['v-prod','محصولات'],['v-set','تنظیمات'],['v-staff','همکاران'],['v-img','عکس‌ها'],['v-cust','مشتریان'],['v-agent','تأییدها و فعالیت']];
 const OWNER_ONLY=new Set(['v-agent','v-build']);
-const call=(p,o={})=>api(p,{...o,token}).catch(e=>{if(e.status===401){logout(true)}throw e});
+const call=(p,o={})=>api(p,o).catch(e=>{if(e.status===401){logout(true)}throw e});
 function show(id){for(const [k] of TAB)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===id));({'v-build':build,'v-day':day,'v-pay':pay,'v-rev':revs,'v-svc':svcs,'v-prod':prods,'v-set':sets,'v-staff':staffs,'v-img':imgs,'v-cust':custs,'v-agent':agents})[id]()}
-function logout(expired){token=null;try{sessionStorage.removeItem('ny-tok')}catch{}$('#app').hidden=$('#who').hidden=true;$('#login').hidden=false;if(expired)$('#lm').textContent='نشست شما تمام شد؛ دوباره وارد شوید.'}
-async function boot(){try{me=await call('/api/admin/me')}catch{return logout()}
+function logout(expired){me=null;$('#app').hidden=$('#who').hidden=true;$('#login').hidden=false;if(expired)$('#lm').textContent='نشست شما تمام شد؛ دوباره وارد شوید.'}
+async function boot(){try{me=await api('/api/admin/me')}catch{return logout()}
  $('#login').hidden=true;$('#app').hidden=$('#who').hidden=false;$('#bn').textContent=me.business.name;
  date=todayIn(me.business.timezone);const tb=$('#tabs');tb.replaceChildren(...TAB.filter(([k])=>!OWNER_ONLY.has(k)||me.role==='owner').map(([k,t])=>h('button',{class:'chip',role:'tab','data-k':k,'aria-pressed':'false',onclick:()=>show(k)},t)));show('v-day');
  const sv=await call('/api/admin/services');$('#as').replaceChildren(...sv.filter(s=>s.active).map(s=>h('option',{value:s.id},s.name)))}
 // Two ways in: password, or a one-time SMS code. The code answer never says whether the number has an account.
 let lmode='pw',codeSent=false;
-const signedIn=r=>{token=r.token;try{sessionStorage.setItem('ny-tok',token)}catch{}$('#lw').value=$('#lc').value='';boot()};
+const signedIn=()=>{$('#lw').value=$('#lc').value='';boot()};
+const COOKIE={'x-session':'cookie'}; // ask for an HttpOnly cookie session instead of a token
 function setMode(m){lmode=m;codeSent=false;$('#lm').textContent='';$('#pwbox').hidden=m!=='pw';$('#codebox').hidden=true;$('#lc').value='';
  $('#lb').textContent=m==='pw'?'ورود':'ارسال کد';$('#lmode').textContent=m==='pw'?'ورود با کد پیامکی':'ورود با رمز عبور';
  $('#lsub').textContent=m==='pw'?'با شمارهٔ موبایل و رمز خود وارد شوید.':'کد یک‌بارمصرف به شمارهٔ ثبت‌شده در پنل پیامک می‌شود.'}
@@ -162,14 +164,14 @@ $('#lmode').onclick=()=>setMode(lmode==='pw'?'otp':'pw');
 $('#lp').addEventListener('input',()=>{if(lmode==='otp'&&codeSent)setMode('otp')});
 $('#lf').onsubmit=async e=>{e.preventDefault();$('#lm').textContent='';const b=$('#lb');b.disabled=true;
  try{
-  if(lmode==='pw')signedIn(await api('/api/auth/login',{method:'POST',body:{phone:$('#lp').value,password:$('#lw').value}}));
+  if(lmode==='pw')signedIn(await api('/api/auth/login',{method:'POST',headers:COOKIE,body:{phone:$('#lp').value,password:$('#lw').value}}));
   else if(!codeSent){const r=await api('/api/otp/request',{method:'POST',body:{phone:$('#lp').value,purpose:'panel_login'}});codeSent=true;
    $('#codebox').hidden=false;$('#lnote').textContent=r.devNotSent?`حالت آزمایشی: برای این شماره پیامک واقعی ارسال نمی‌شود (فهرست مجاز پیامک). اگر حساب داشته باشد، کد ${fa(r.length)} رقمی در لاگ سرور است (${fa(Math.round(r.ttlSec/60))} دقیقه اعتبار).`:`اگر این شماره در نوبت‌یار حساب داشته باشد، کد ${fa(r.length)} رقمی برایش پیامک شد (${fa(Math.round(r.ttlSec/60))} دقیقه اعتبار).`;$('#lb').textContent='ورود';$('#lc').focus()}
-  else signedIn(await api('/api/auth/otp',{method:'POST',body:{phone:$('#lp').value,code:$('#lc').value}}));
+  else signedIn(await api('/api/auth/otp',{method:'POST',headers:COOKIE,body:{phone:$('#lp').value,code:$('#lc').value}}));
  }catch(x){$('#lm').textContent=x.code==='otp_cooldown'?`کمی صبر کنید؛ ${fa(x.retryAfterSec||60)} ثانیهٔ دیگر دوباره کد بخواهید.`:x.code==='otp_invalid'&&x.triesLeft?`کد اشتباه است (${fa(x.triesLeft)} تلاش دیگر).`:errText(x);
   if(x.code==='otp_locked'||x.code==='otp_expired')setMode('otp')}
  finally{b.disabled=false}};
-$('#out').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST',token})}catch{}logout()};
+$('#out').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST'})}catch{}logout()};
 async function day(){const r=await call('/api/admin/bookings?date='+date);$('#dh').textContent=jalali(date);
  $('#s-rev').textContent=fa(r.stats.revenue);$('#s-n').textContent=fa(r.stats.total);$('#s-c').textContent=fa(r.stats.cancelled);
  const tb=$('#rows');tb.replaceChildren();$('#empty').hidden=r.bookings.length>0||(r.holds||[]).length>0;
@@ -300,7 +302,7 @@ const IMGERR={bad_alt:'یک توضیح کوتاه برای عکس بنویسید
 let iurls=[];
 const imsg=(id,t,ok)=>{const m=$('#'+id);m.className='msg '+(ok?'ok':'err');m.textContent=t};
 function thumb(img,ratio){const el=h('img',{alt:img.alt,width:'400',height:String(Math.round(400/ratio)),decoding:'async'});
- privateImageUrl(`/api/admin/images/${img.id}/file?w=400`,token).then(u=>{iurls.push(u);el.src=u}).catch(()=>{el.alt='پیش‌نمایش بارگذاری نشد'});return el}
+ privateImageUrl(`/api/admin/images/${img.id}/file?w=400`).then(u=>{iurls.push(u);el.src=u}).catch(()=>{el.alt='پیش‌نمایش بارگذاری نشد'});return el}
 function photoCard(img,ratio,box){const [t,c]=IST[img.status]||[img.status,''];
  return h('figure',{class:'ph',style:'--r:'+ratio},thumb(img,ratio),h('figcaption',{},h('span',{class:'tag '+c},t),
   img.status==='rejected'&&img.rejectReason?h('small',{class:'why'},'دلیل: '+img.rejectReason):null,h('small',{class:'alt'},img.alt),
@@ -495,5 +497,5 @@ function ownerItem(rv){
    h('div',{class:'rv-tools'},RST[rv.status]?h('span',{class:'tag '+rv.status},RST[rv.status]):null,rv.ownerBooked?h('span',{class:'vb own'},'رزرو ثبت‌شده توسط شما'):null,rv.openReports?h('span',{class:'tag pending'},`${fa(rv.openReports)} گزارش باز`):null),
    rv.body?h('p',{class:'tx'},rv.body):h('p',{class:'tx',style:'color:var(--mute)'},'(بدون متن)'),ra,...(rep?[rep]:[]))}
  draw();return box}
-if(token)boot();
+boot();
 </script></body></html>

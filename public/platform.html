@@ -48,19 +48,20 @@
 <script type="module">
 import {$,h,api,fa,errText,stars,jdate} from '/assets/shared.js';
 import {privateImageUrl} from '/assets/photo.js';
-let token=null,cursor='0';try{token=sessionStorage.getItem('ny-admin')}catch{}
+// The admin session lives in an HttpOnly cookie that this page cannot read (N4).
+let cursor='0';try{sessionStorage.removeItem('ny-admin')}catch{} // a token saved by an older version
 const FLAG={link:'لینک',phone:'شمارهٔ تماس',word:'واژهٔ ممنوع',burst_owner:'موج ۵ستاره از رزروهای مالک',burst_low:'موج امتیاز پایین'};
 const REASON={spam:'تبلیغ',offensive:'توهین‌آمیز',fake:'جعلی',personal_info:'اطلاعات شخصی',conflict:'تعارض منافع',other:'سایر'};
 const STATUS={pending:'نگه‌داشته‌شده',published:'منتشرشده',hidden:'پنهان'};
-const call=(p,o={})=>api(p,{...o,token}).catch(e=>{if(e.status===401)logout(true);throw e});
-function logout(expired){token=null;try{sessionStorage.removeItem('ny-admin')}catch{}$('#app').hidden=$('#who').hidden=true;$('#login').hidden=false;if(expired)$('#lm').textContent='نشست تمام شد؛ دوباره وارد شوید.'}
-async function boot(){let a;try{a=await call('/api/platform/me')}catch{return logout()}
+const call=(p,o={})=>api(p,o).catch(e=>{if(e.status===401)logout(true);throw e});
+function logout(expired){$('#app').hidden=$('#who').hidden=true;$('#login').hidden=false;if(expired)$('#lm').textContent='نشست تمام شد؛ دوباره وارد شوید.'}
+async function boot(){let a;try{a=await api('/api/platform/me')}catch{return logout()}
  $('#login').hidden=true;$('#app').hidden=$('#who').hidden=false;$('#an').textContent=a.name;
  $('#tabs').replaceChildren(...TABS.map(([k,t])=>h('button',{class:'chip',role:'tab','data-k':k,'aria-pressed':'false',onclick:()=>show(k)},t)));show('v-rev')}
 const TABS=[['v-rev','صف نظرات'],['v-img','صف عکس‌ها'],['v-tax','دسته‌ها']];
 function show(id){for(const [k] of TABS)$('#'+k).hidden=k!==id;$('#tabs').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',String(c.dataset.k===id)));({'v-rev':()=>load(true),'v-img':imgq,'v-tax':tax})[id]()}
-$('#lf').onsubmit=async e=>{e.preventDefault();$('#lm').textContent='';try{const r=await api('/api/platform/login',{method:'POST',body:{phone:$('#lp').value,password:$('#lw').value}});token=r.token;try{sessionStorage.setItem('ny-admin',token)}catch{}$('#lw').value='';boot()}catch(x){$('#lm').textContent=errText(x)}};
-$('#out').onclick=async()=>{try{await api('/api/platform/logout',{method:'POST',token})}catch{}logout()};
+$('#lf').onsubmit=async e=>{e.preventDefault();$('#lm').textContent='';try{await api('/api/platform/login',{method:'POST',headers:{'x-session':'cookie'},body:{phone:$('#lp').value,password:$('#lw').value}});$('#lw').value='';boot()}catch(x){$('#lm').textContent=errText(x)}};
+$('#out').onclick=async()=>{try{await api('/api/platform/logout',{method:'POST'})}catch{}logout()};
 async function load(reset){if(reset){cursor='0';$('#list').replaceChildren();$('#m').textContent=''}
  let r;try{r=await call('/api/platform/queue?cursor='+cursor)}catch(e){$('#m').className='msg err';$('#m').textContent=errText(e);return}
  cursor=r.nextCursor;$('#more').hidden=!r.nextCursor;
@@ -100,7 +101,7 @@ async function imgq(){
 function imgCard(it){
  const [kn,ratio]=KIND[it.kind]||[it.kind,1],w=it.variants.includes(800)?800:it.variants[0];
  const img=h('img',{alt:it.alt,width:String(w),height:String(Math.round(w/ratio)),style:'--r:'+ratio});
- privateImageUrl(`/api/platform/images/${it.id}/file?w=${w}`,token).then(u=>{iqurls.push(u);img.src=u}).catch(()=>{img.alt='پیش‌نمایش بارگذاری نشد'});
+ privateImageUrl(`/api/platform/images/${it.id}/file?w=${w}`).then(u=>{iqurls.push(u);img.src=u}).catch(()=>{img.alt='پیش‌نمایش بارگذاری نشد'});
  const card=h('article',{class:'card'}),reason=h('input',{maxlength:'200',placeholder:'دلیل رد (به مالک نشان داده می‌شود)','aria-label':'دلیل رد'}),m=h('span',{class:'sub',style:'margin:0;font-size:.84rem'});
  const act=(a,label,cls)=>h('button',{class:'btn sm '+cls,type:'button',onclick:async e=>{m.textContent='';
   if(a==='reject'&&!reason.value.trim()){reason.focus();m.textContent='برای رد، دلیل را بنویسید.';return}
@@ -153,5 +154,5 @@ async function tax(){
    addLine('sub',{parent:m.slug})))))),
   h('div',{class:'card'},h('h2',{},'دستهٔ اصلی تازه'),addLine('main',{})))}
 $('#txreload').onclick=()=>tax();
-if(token)boot();
+boot();
 </script></body></html>

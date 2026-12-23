@@ -11,11 +11,11 @@ import { cancelBooking, createBooking, getBooking, publicView, rescheduleBooking
 import { defaultAdapters, restrictTo } from './channels/index.js';
 import { normalizePhone } from './phone.js';
 import { makeKavenegarAdapter } from './channels/kavenegar.js';
-import { authenticate, login, logout, makeLimiter, makeRateLimit } from './auth.js';
+import { authenticate, login, logout, makeLimiter, makeRateLimit, SESSION_COOKIE, SESSION_MAX_AGE_SEC, sessionCookie } from './auth.js';
 import { checkPhoneProof, claimProofForBooking, issuePhoneProof, otpLogin, requestOtp, verifyOtp } from './otp.js';
 import * as admin from './admin.js';
 import * as reviews from './reviews.js';
-import { platformAuth, platformLogin, platformLogout } from './platform.js';
+import { ADMIN_COOKIE, ADMIN_MAX_AGE_SEC, platformAuth, platformLogin, platformLogout } from './platform.js';
 import { catalogAdminTree, saveCategory, saveCatalogService } from './catalog-admin.js';
 import { paymentsReport } from './reports.js';
 import { publicProfile } from './profile.js';
@@ -170,6 +170,23 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   const mcp = makeMcp({ db, businessRegistry: tools, publicRegistry: makePublicRegistry(db, { paymentsOn: !!gateway, baseUrl,
     holdMin: limits.holdMin ?? 10, holdsPerRequester: limits.holdsPerRequester ?? 2, holdsPerBusiness: limits.holdsPerBusiness ?? 5 }) });
   const baseOrigin = new URL(baseUrl).origin;
+  const secureCookies = baseOrigin.startsWith('https:');
+  const ownerCookie = { path: '/api', maxAgeSec: SESSION_MAX_AGE_SEC, secure: secureCookies };
+  const adminCookie = { path: '/api/platform', maxAgeSec: ADMIN_MAX_AGE_SEC, secure: secureCookies };
+  /**
+   * Login answer (N4). The panel pages ask for a cookie session ("X-Session: cookie"): the token goes only into an HttpOnly
+   * cookie and is left out of the JSON, so no page script ever holds it. Other clients get the token as before.
+   */
+  const sessionReply = (req, res, name, opts, r) => {
+    if (req.headers['x-session'] !== 'cookie') return r;
+    res.setHeader('set-cookie', sessionCookie(name, r.token, opts));
+    const { token, ...rest } = r;
+    return rest;
+  };
+  /** A cookie rides along on every request the browser makes, so a cookie-authenticated change must come from this site. */
+  const sameSiteOnly = (req, who) => {
+    if (who.via === 'cookie' && req.method !== 'GET' && req.method !== 'HEAD' && req.headers.origin !== baseOrigin) throw new AppError(403, 'bad_origin', 'Origin not allowed');
+  };
   // Activity-log retention runs with the reminders, at most every 6 hours.
   const PRUNE_EVERY_MS = 6 * 3600_000; let lastEventPrune = -Infinity;
   // Customer assistant: always requires an OTP-verified phone for private data and changes, whatever bookingOtp says.
@@ -264,9 +281,10 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         throw new AppError(404, 'not_found', 'Not found');
       }
       if (parts[1] === 'platform') {
-        if (req.method === 'POST' && parts[2] === 'login') return send(200, platformLogin(db, adminLimiter, body, ip, now()));
-        if (req.method === 'POST' && parts[2] === 'logout') { platformLogout(db, req); return send(200, { ok: true }); }
+        if (req.method === 'POST' && parts[2] === 'login') return send(200, sessionReply(req, res, ADMIN_COOKIE, adminCookie, platformLogin(db, adminLimiter, body, ip, now())));
+        if (req.method === 'POST' && parts[2] === 'logout') { platformLogout(db, req); res.setHeader('set-cookie', sessionCookie(ADMIN_COOKIE, '', adminCookie)); return send(200, { ok: true }); }
         const pa = platformAuth(db, req, now());
+        sameSiteOnly(req, pa);
         if (req.method === 'GET' && parts[2] === 'me') return send(200, pa);
         if (req.method === 'GET' && parts[2] === 'queue') return send(200, reviews.moderationQueue(db, url.searchParams));
         if (req.method === 'POST' && parts[2] === 'reviews' && parts[4] === 'moderate') return send(200, reviews.moderate(db, pa, Number(parts[3]), body, now()));
@@ -295,11 +313,12 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         if (body.purpose !== 'booking') throw new AppError(400, 'bad_purpose', 'Use /api/auth/otp for panel login');
         return send(200, issuePhoneProof(db, verifyOtp(db, body, now()), now()));
       }
-      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'otp') { rl.otpVerify.hit(ip, now()); return send(200, otpLogin(db, body, now())); }
-      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'login') return send(200, login(db, limiter, body, ip, now()));
-      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'logout') { logout(db, req); return send(200, { ok: true }); }
+      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'otp') { rl.otpVerify.hit(ip, now()); return send(200, sessionReply(req, res, SESSION_COOKIE, ownerCookie, otpLogin(db, body, now()))); }
+      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'login') return send(200, sessionReply(req, res, SESSION_COOKIE, ownerCookie, login(db, limiter, body, ip, now())));
+      if (req.method === 'POST' && parts[1] === 'auth' && parts[2] === 'logout') { logout(db, req); res.setHeader('set-cookie', sessionCookie(SESSION_COOKIE, '', ownerCookie)); return send(200, { ok: true }); }
       if (parts[1] === 'admin') {
         const user = authenticate(db, req, now());
+        sameSiteOnly(req, user);
         const a = parts[2];
         if (req.method === 'GET' && a === 'me') return send(200, { ...user, business: db.prepare('SELECT slug,name,timezone,whatsapp,deposit_percent AS depositPercent,about,address,city,phone,category,lat,lng,listed FROM businesses WHERE id=?').get(user.businessId) });
         if (req.method === 'GET' && a === 'bookings') return send(200, admin.adminBookings(db, user, url.searchParams.get('date'), now()));

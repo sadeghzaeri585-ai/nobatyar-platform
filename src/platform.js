@@ -4,10 +4,12 @@ import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { AppError, bad } from './errors.js';
 import { normalizePhone } from './phone.js';
-import { DUMMY, hashPassword, sha, verifyPassword } from './auth.js';
+import { DUMMY, hashPassword, sessionToken, sha, verifyPassword } from './auth.js';
 
 const SESSION_MS = 8 * 3600 * 1000;
-const bearer = req => /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || '')?.[1];
+// Its own cookie, sent only to /api/platform, so an admin session never rides along on owner-panel requests (and back).
+export const ADMIN_COOKIE = 'ny_admin';
+export const ADMIN_MAX_AGE_SEC = SESSION_MS / 1000;
 
 export function createPlatformAdmin(db, { phone, name, password }) {
   const p = normalizePhone(phone || '');
@@ -28,15 +30,15 @@ export function platformLogin(db, limiter, { phone, password }, ip, now = Date.n
   return { token, admin: { id: a.id, name: a.name } };
 }
 export function platformAuth(db, req, now = Date.now()) {
-  const t = bearer(req);
+  const t = sessionToken(req, ADMIN_COOKIE);
   if (!t) throw new AppError(401, 'unauthenticated', 'Login required');
-  const row = db.prepare('SELECT a.id, a.name FROM admin_sessions s JOIN platform_admins a ON a.id=s.admin_id WHERE s.token_hash=? AND s.expires_ms>? AND a.active=1').get(sha(t), now);
+  const row = db.prepare('SELECT a.id, a.name FROM admin_sessions s JOIN platform_admins a ON a.id=s.admin_id WHERE s.token_hash=? AND s.expires_ms>? AND a.active=1').get(sha(t.token), now);
   if (!row) throw new AppError(401, 'unauthenticated', 'Session expired; please login again');
-  return row;
+  return Object.defineProperty(row, 'via', { value: t.via });
 }
 export function platformLogout(db, req) {
-  const t = bearer(req);
-  if (t) db.prepare('DELETE FROM admin_sessions WHERE token_hash=?').run(sha(t));
+  const t = sessionToken(req, ADMIN_COOKIE);
+  if (t) db.prepare('DELETE FROM admin_sessions WHERE token_hash=?').run(sha(t.token));
 }
 
 // CLI: ADMIN_PHONE=09.. ADMIN_PASSWORD=... [ADMIN_NAME=..] npm run admin:create
