@@ -1,6 +1,7 @@
 import { confirmationText, reminderText, cancelText, reviewRequestText } from './messages.js';
 import { REVIEW_WINDOW_MS } from './reviews.js';
 import { whatsappLink } from './channels/index.js';
+import { mayMessage } from './consents.js';
 
 /** Pick where to message the customer: the channel they booked from if it can send, else SMS. */
 export function pickChannel(booking, adapters) {
@@ -34,6 +35,8 @@ export async function runDueReminders(db, adapters, baseUrl, nowMs = Date.now())
   for (const d of due) {
     const b = db.prepare(`SELECT bk.*, s.name service_name, c.phone customer_phone FROM bookings bk
       JOIN services s ON s.id=bk.service_id JOIN customers c ON c.id=bk.customer_id WHERE bk.id=?`).get(d.bid);
+    // The customer stopped service messages for this business (N10): drop the reminder, send nothing.
+    if (!mayMessage(db, b.business_id, b.customer_id, 'service')) { db.prepare('DELETE FROM reminders WHERE id=?').run(d.rid); continue; }
     const business = db.prepare('SELECT * FROM businesses WHERE id=?').get(b.business_id);
     const status = await deliver(db, adapters, business, b, reminderText(b, business, d.kind, manageLink(baseUrl, b, d.token)), nowMs);
     if (status === 'sent') { db.prepare('UPDATE reminders SET sent_ms=? WHERE id=?').run(nowMs, d.rid); sent++; }
@@ -50,6 +53,7 @@ export async function runReviewRequests(db, adapters, baseUrl, nowMs = Date.now(
     const b = db.prepare(`SELECT bk.*, s.name service_name, c.phone customer_phone FROM bookings bk
       JOIN services s ON s.id=bk.service_id JOIN customers c ON c.id=bk.customer_id WHERE bk.id=?`).get(d.bid);
     if (nowMs > (b.completed_ms ?? b.end_ms) + REVIEW_WINDOW_MS) { db.prepare('DELETE FROM reminders WHERE id=?').run(d.rid); continue; } // window closed: never send late
+    if (!mayMessage(db, b.business_id, b.customer_id, 'service')) { db.prepare('DELETE FROM reminders WHERE id=?').run(d.rid); continue; } // opted out (N10)
     const business = db.prepare('SELECT * FROM businesses WHERE id=?').get(b.business_id);
     const status = await deliver(db, adapters, business, b, reviewRequestText(b, business, manageLink(baseUrl, b, b.token) + '#review'), nowMs);
     if (status === 'sent') { db.prepare('UPDATE reminders SET sent_ms=? WHERE id=?').run(nowMs, d.rid); sent++; }

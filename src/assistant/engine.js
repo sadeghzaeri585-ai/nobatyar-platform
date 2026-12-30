@@ -13,11 +13,13 @@ import { AppError } from '../errors.js';
 import { getBusiness, getService } from '../availability.js';
 import { cancelBooking, getBooking, rescheduleBooking } from '../booking.js';
 import { checkPhoneProof } from '../otp.js';
+import { applyConsentCommand, parseConsentCommand } from '../consents.js';
 import { normalizePhone } from '../phone.js';
 import { depositAmount } from '../payments/service.js';
 import { latinDigits } from '../text.js';
 import { utcMsToLocal } from '../time.js';
 import { understand } from './nlu.js';
+import { makeConversationStore } from './state.js';
 import * as T from './tools.js';
 
 const PLATFORM_TZ = 'Asia/Tehran';
@@ -50,21 +52,18 @@ const errFa = code => ERR_FA[code] || 'انجام نشد. لطفاً دوبار�
  */
 export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, placeBooking, afterCancel = async () => {}, ai = null,
   ttlMs = 30 * 60_000, maxConversations = 5000 }) {
-  const convs = new Map(); // id → state; Map order = least recently used first
+  // Conversation state lives in SQLite (survives a restart); phone, proof, name and location only in memory (state.js).
+  const store = makeConversationStore(db, { now, ttlMs, maxPrivate: maxConversations });
 
-  const fresh = () => ({ id: randomBytes(16).toString('hex'), task: null, list: null, seq: 0, slug: null, infoKind: null,
-    phone: null, proof: null, proofUntil: 0, name: null, location: null, awaitingConfirm: false });
-  function conversation(id) {
-    const t = now();
-    for (const [k, c] of convs) { if (t - c.at > ttlMs) convs.delete(k); else break; }
-    const c = (typeof id === 'string' && /^[a-f0-9]{32}$/.test(id) && convs.get(id)) || fresh();
-    convs.delete(c.id); c.at = t; convs.set(c.id, c);
-    while (convs.size > maxConversations) convs.delete(convs.keys().next().value);
-    return c;
+  /** One request at a time per conversation; the state is loaded first and always written back, even after an error. */
+  function handle(body = {}) {
+    return store.serialize(body.conversationId, async () => {
+      const c = store.load(body.conversationId);
+      try { return await handleIn(c, body); } finally { store.save(c); }
+    });
   }
 
-  async function handle(body = {}) {
-    const c = conversation(body.conversationId);
+  async function handleIn(c, body) {
     const out = [];
     const x = {
       c, out,
@@ -96,7 +95,8 @@ export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, 
     if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180)
       c.location = { lat: Math.round(lat * 1000) / 1000, lng: Math.round(lng * 1000) / 1000 };
   }
-  function setList(c, kind, items) { c.list = { id: 'L' + ++c.seq, kind, items }; return c.list.id; }
+  // Random, not a counter: a counter starts over with the state, and a button on an old card would then match a new list.
+  function setList(c, kind, items) { c.list = { id: 'L' + randomBytes(6).toString('hex'), kind, items }; return c.list.id; }
   const newTask = kind => ({ kind, slug: null, serviceId: null, hint: null, text: '', date: null, time: null, earliest: false, nearby: false, start: null, bookingId: null });
   function suggestions() {
     const top = T.marketServices(db).slice(0, 2).map(s => `زودترین نوبت ${s.name}`);
@@ -122,6 +122,9 @@ export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, 
   // ---------- text ----------
   async function onText(x, text) {
     const { c } = x;
+    // A whole message that is exactly STOP / «لغو۱۱» / «توقف» (or START / «شروع پیامک») changes message consent (N10).
+    const consentCmd = parseConsentCommand(text);
+    if (consentCmd) { dropTask(x); c.task = { ...newTask('consent'), op: consentCmd }; x.log('understand', 'consent_' + consentCmd); return resume(x); }
     const today = utcMsToLocal(now(), PLATFORM_TZ).date;
     const u = understand(text, today);
     // Optional AI fallback: only when the rules found nothing at all. It can fill intent/date/time/earliest/nearby,
@@ -246,7 +249,20 @@ export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, 
     if (t.kind === 'book') return continueBook(x);
     if (t.kind === 'mine') return showMine(x);
     if (t.kind === 'pay_status') return showPay(x);
+    if (t.kind === 'consent') return applyConsent(x);
     return continueChange(x);
+  }
+
+  // ---------- message consent (N10) ----------
+  function applyConsent(x) {
+    const { c } = x, op = c.task.op;
+    if (needVerified(x, op === 'stop' ? 'قطع پیام‌ها' : 'فعال کردن دوبارهٔ یادآوری‌ها')) return;
+    const r = applyConsentCommand(db, { phone: c.phone, command: op, source: 'customer:assistant', now: now() });
+    x.log('consent', op, { detail: { businesses: r.customers, changed: r.changed } });
+    c.task = null;
+    if (!r.customers) return x.say('با این شماره نوبتی در نوبت‌یار ثبت نشده است و پیامی هم برایتان فرستاده نمی‌شود.');
+    if (op === 'stop') return x.say('باشه. سالن‌هایی که در نوبت‌یار از آن‌ها نوبت گرفته‌اید دیگر یادآوری، درخواست نظر یا پیام تبلیغاتی برایتان نمی‌فرستند. پیامک تأیید و لغو نوبت‌هایی که خودتان ثبت کنید همچنان ارسال می‌شود. برای برگرداندن یادآوری‌ها «شروع پیامک» بنویسید.');
+    x.say('یادآوری نوبت‌ها و درخواست نظر دوباره فعال شد. پیام تبلیغاتی فقط وقتی فرستاده می‌شود که خودتان در صفحهٔ نوبت اجازه بدهید.');
   }
 
   // ---------- booking ----------
@@ -491,5 +507,5 @@ export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, 
     }
   }
 
-  return { handle, conversations: convs };
+  return { handle, prune: t => store.prune(t) };
 }

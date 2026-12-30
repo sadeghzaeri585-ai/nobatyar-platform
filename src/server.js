@@ -10,6 +10,7 @@ import { getAvailability, getBusiness, getService } from './availability.js';
 import { cancelBooking, createBooking, getBooking, publicView, rescheduleBooking } from './booking.js';
 import { defaultAdapters, restrictTo } from './channels/index.js';
 import { normalizePhone } from './phone.js';
+import { PURPOSES, preferences, setConsent } from './consents.js';
 import { makeKavenegarAdapter } from './channels/kavenegar.js';
 import { authenticate, login, logout, makeLimiter, makeRateLimit, SESSION_COOKIE, SESSION_MAX_AGE_SEC, sessionCookie } from './auth.js';
 import { checkPhoneProof, claimProofForBooking, issuePhoneProof, otpLogin, requestOtp, verifyOtp } from './otp.js';
@@ -124,6 +125,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   // Per-IP limits on public endpoints. Behind a reverse proxy, set trustProxy so the real client address is used (see clientIp).
   // OTP limits are generous per IP because Iranian mobile networks put many users behind one address; per-phone limits live in otp.js.
   const rl = { discover: makeRateLimit(limits.discover ?? 120, 60_000), reviewWrite: makeRateLimit(limits.reviewWrite ?? 20, 3_600_000), report: makeRateLimit(limits.report ?? 10, 3_600_000),
+    preferences: makeRateLimit(limits.preferences ?? 60, 3_600_000), // own budget: reviews from a shared mobile address must not block an opt-out
     otpSend: makeRateLimit(limits.otpSend ?? 30, 3_600_000), otpVerify: makeRateLimit(limits.otpVerify ?? 60, 600_000),
     assistant: makeRateLimit(limits.assistant ?? 40, 60_000), upload: makeRateLimit(limits.upload ?? 40, 3_600_000),
     agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000), mcp: makeRateLimit(limits.mcp ?? 60, 60_000),
@@ -471,6 +473,18 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           return send(200, publicView(b));
         }
         if (req.method === 'POST' && parts[3] === 'reschedule') return send(200, publicView(rescheduleBooking(db, id, body.token, body.start, now())));
+        // The customer's message choices for this salon (N10), from the booking link: stop reminders, allow offers.
+        if (parts[3] === 'preferences' && !parts[4] && (req.method === 'GET' || req.method === 'POST')) {
+          const b = getBooking(db, id);
+          const token = req.method === 'GET' ? url.searchParams.get('token') : body.token;
+          if (typeof token !== 'string' || token !== b.token) throw new AppError(403, 'bad_token', 'Invalid booking token');
+          if (req.method === 'POST') {
+            rl.preferences.hit(ip, now());
+            for (const p of PURPOSES) if (typeof body[p] === 'boolean')
+              setConsent(db, { businessId: b.business_id, customerId: b.customer_id, purpose: p, status: body[p] ? 'granted' : 'withdrawn', source: 'customer:manage_page', now: now() });
+          }
+          return send(200, preferences(db, b.business_id, b.customer_id));
+        }
         if (parts[3] === 'review') {
           if (req.method === 'GET' && !parts[4]) return send(200, reviews.reviewState(db, id, url.searchParams.get('token'), now()));
           if (req.method === 'POST') {
@@ -498,6 +512,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
         for (const b of paid) await notifyConfirmation(db, adapters, db.prepare('SELECT * FROM businesses WHERE id=?').get(b.business_id), b, b.token, baseUrl, now());
       } else expirePending(db, now());
       pruneHolds(db, now());
+      assistant.prune(now()); // expired assistant conversations (N9)
       if (now() - lastEventPrune >= PRUNE_EVERY_MS) { lastEventPrune = now(); pruneEvents(db, now(), { days: limits.eventRetentionDays ?? 90 }); }
       reviews.autoComplete(db, now());
       return (await runDueReminders(db, adapters, baseUrl, now())) + (await runReviewRequests(db, adapters, baseUrl, now()));

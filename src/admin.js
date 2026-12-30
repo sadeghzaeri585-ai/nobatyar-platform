@@ -1,5 +1,6 @@
 // Business-owner API. Every query is scoped to the logged-in user's business_id (tenant isolation).
 import { AppError, bad, conflict, forbidden, notFound } from './errors.js';
+import { preferences } from './consents.js';
 import { markCompleted } from './reviews.js';
 import { tx } from './db.js';
 import { utcMsToLocal, localToUtcMs, isDate } from './time.js';
@@ -149,8 +150,10 @@ export function adminSaveStaff(db, user, id, input) {
     return { id: sid };
   });
 }
+// Each customer comes with their message choices (N10): the owner sees who stopped reminders and who allowed offers.
 export const adminCustomers = (db, user) => db.prepare(`SELECT c.id,c.name,c.phone,COUNT(bk.id) visits,MAX(bk.start_ms) last_ms FROM customers c
-  LEFT JOIN bookings bk ON bk.customer_id=c.id AND bk.status IN('confirmed','completed') WHERE c.business_id=? GROUP BY c.id ORDER BY last_ms DESC LIMIT 200`).all(user.businessId);
+  LEFT JOIN bookings bk ON bk.customer_id=c.id AND bk.status IN('confirmed','completed') WHERE c.business_id=? GROUP BY c.id ORDER BY last_ms DESC LIMIT 200`)
+  .all(user.businessId).map(c => ({ ...c, messages: preferences(db, user.businessId, c.id) }));
 export function requireOwner(user) { if (user.role !== 'owner') throw forbidden('owner_only', 'Owner access required'); }
 
 /** Saves whichever settings are present: depositPercent and/or public profile fields (about, address, city, phone). */

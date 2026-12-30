@@ -7,7 +7,12 @@
 <h1>نوبت شما</h1>
 <section class="card" id="c" aria-live="polite"><p class="sub">در حال بارگذاری…</p></section>
 <section class="card" id="rs" hidden><h2>جابه‌جایی نوبت</h2><div class="chips" id="days"></div><div class="chips" id="slots" style="margin-top:12px"></div><p class="msg" id="msg" role="alert"></p></section>
-<section class="card" id="review" hidden tabindex="-1" aria-labelledby="rvh"><h2 id="rvh">نظر شما</h2><div id="rvbody"></div></section></div>
+<section class="card" id="review" hidden tabindex="-1" aria-labelledby="rvh"><h2 id="rvh">نظر شما</h2><div id="rvbody"></div></section>
+<section class="card" id="pref" hidden aria-labelledby="pfh"><h2 id="pfh">پیام‌های این سالن</h2>
+ <label class="chk"><input type="checkbox" id="pf-service"> یادآوری نوبت و درخواست نظر</label>
+ <label class="chk"><input type="checkbox" id="pf-marketing"> تخفیف‌ها و خبرهای این سالن</label>
+ <p class="sub" style="margin:10px 0 0;font-size:.84rem">پیامک تأیید و لغو نوبت‌هایی که خودتان ثبت می‌کنید همیشه ارسال می‌شود.</p>
+ <p class="msg" id="pfm" role="status"></p></section></div>
 <script type="module">
 import {$,h,api,jalali,jalaliShort,todayIn,addDays,timeIn,faDigits,errText,toman,stars,starInput,jdate,fa} from '/assets/shared.js';
 const id=location.pathname.split('/')[2],token=new URLSearchParams(location.search).get('t'),TZ='Asia/Tehran';let b;
@@ -66,5 +71,13 @@ function showOwn(rv,justSaved=false){
   rv.body?h('p',{class:'tx'},rv.body):null,
   rv.reply?h('div',{class:'rv-reply'},h('b',{},'پاسخ مجموعه'),rv.reply.body):null,
   h('div',{class:'rv-tools'},rv.canEdit?h('button',{class:'link',type:'button',onclick:()=>showForm(null,rv)},'ویرایش (تا '+jdate(rv.editDeadlineMs)+')'):null,del)))}
-load();
+// ----- message choices (N10): stop reminders, allow offers; saved on change -----
+async function loadPrefs(){
+ let p;try{p=await api(`/api/bookings/${id}/preferences?token=${encodeURIComponent(token||'')}`)}catch{return}
+ const sv=$('#pf-service'),mk=$('#pf-marketing'),m=$('#pfm');sv.checked=p.service;mk.checked=p.marketing;$('#pref').hidden=false;
+ const save=async e=>{const box=e.currentTarget;box.disabled=true;m.className='msg';m.textContent='';
+  try{const r=await api(`/api/bookings/${id}/preferences`,{method:'POST',body:{token,[box===sv?'service':'marketing']:box.checked}});sv.checked=r.service;mk.checked=r.marketing;m.className='msg ok';m.textContent='ذخیره شد.'}
+  catch(err){box.checked=!box.checked;m.className='msg err';m.textContent=errText(err)}finally{box.disabled=false}};
+ sv.onchange=save;mk.onchange=save}
+load().then(loadPrefs);
 </script></body></html>
