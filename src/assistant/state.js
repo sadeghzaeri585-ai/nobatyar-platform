@@ -2,7 +2,8 @@
 //
 // Stored (table conversations): only what the conversation needs to go on — the current task without its free text,
 // the last list of options offered, the salon in focus, whether a confirm card is open. The row is keyed by a hash of
-// the conversation id, so a leaked database cannot be used to continue someone's conversation.
+// the conversation id. This does not make the id a secret in the database: assistant_events and assistant_confirmations
+// still hold it in plain form.
 // Never stored: message text, the phone number, the phone proof (a bearer secret), the customer's name or location.
 // Those stay in this process's memory only; after a restart the customer verifies the phone again and the flow goes on.
 import { randomBytes } from 'node:crypto';
@@ -10,9 +11,9 @@ import { sha } from '../auth.js';
 
 const ID = /^[a-f0-9]{32}$/;
 const PRIVATE = ['phone', 'proof', 'proofUntil', 'name', 'location'];
-const STORED = ['task', 'list', 'seq', 'slug', 'infoKind', 'awaitingConfirm'];
+const STORED = ['task', 'list', 'slug', 'infoKind', 'awaitingConfirm'];
 
-export const freshConversation = () => ({ id: randomBytes(16).toString('hex'), task: null, list: null, seq: 0, slug: null, infoKind: null,
+export const freshConversation = () => ({ id: randomBytes(16).toString('hex'), task: null, list: null, slug: null, infoKind: null,
   phone: null, proof: null, proofUntil: 0, name: null, location: null, awaitingConfirm: false });
 
 /** Nothing worth remembering: no task, no open list, no focus, nothing private. Such a conversation is not written. */

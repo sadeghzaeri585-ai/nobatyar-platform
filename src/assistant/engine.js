@@ -8,6 +8,7 @@
 //                       5 minutes, idempotent), ownership checks again at commit, activity log without message text.
 // The understanding step (nlu.js) is rule-based and can later be swapped for an approved model behind the same
 // `understand(text, today)` contract; the model would still only choose among these tools, never touch the DB.
+import { randomBytes } from 'node:crypto';
 import { AppError } from '../errors.js';
 import { getBusiness, getService } from '../availability.js';
 import { cancelBooking, getBooking, rescheduleBooking } from '../booking.js';
@@ -94,7 +95,8 @@ export function makeAssistant({ db, now = () => Date.now(), paymentsOn = false, 
     if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180)
       c.location = { lat: Math.round(lat * 1000) / 1000, lng: Math.round(lng * 1000) / 1000 };
   }
-  function setList(c, kind, items) { c.list = { id: 'L' + ++c.seq, kind, items }; return c.list.id; }
+  // Random, not a counter: a counter starts over with the state, and a button on an old card would then match a new list.
+  function setList(c, kind, items) { c.list = { id: 'L' + randomBytes(6).toString('hex'), kind, items }; return c.list.id; }
   const newTask = kind => ({ kind, slug: null, serviceId: null, hint: null, text: '', date: null, time: null, earliest: false, nearby: false, start: null, bookingId: null });
   function suggestions() {
     const top = T.marketServices(db).slice(0, 2).map(s => `زودترین نوبت ${s.name}`);

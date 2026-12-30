@@ -87,6 +87,19 @@ test('HTTP: the booking link reads and changes the choices; a wrong token cannot
   } finally { app.server.close(); }
 });
 
+test('HTTP: an opt-out has its own rate limit, separate from review writes', async () => {
+  const { db, booking, token } = booked();
+  const app = createApp({ db, now: () => NOW, limits: { reviewWrite: 0, preferences: 1 } });
+  await new Promise(r => app.server.listen(0, r));
+  const post = async service => (await fetch(`http://127.0.0.1:${app.server.address().port}/api/bookings/${booking.id}/preferences`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token, service }) })).status;
+  try {
+    assert.equal(await post(false), 200, 'review writes used up, opt-out still works');
+    assert.equal(await post(true), 429, 'its own limit applies');
+    assert.equal(mayMessage(db, booking.business_id, booking.customer_id, 'service'), false);
+  } finally { app.server.close(); }
+});
+
 test('assistant: STOP asks for the verified phone first, then stops messages; "cancel my booking" is not a STOP', async () => {
   const { db, booking } = booked();
   const a = makeAssistant({ db, now: () => NOW, placeBooking: async () => { throw new Error('unused'); } });

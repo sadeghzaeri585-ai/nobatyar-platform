@@ -125,6 +125,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
   // Per-IP limits on public endpoints. Behind a reverse proxy, set trustProxy so the real client address is used (see clientIp).
   // OTP limits are generous per IP because Iranian mobile networks put many users behind one address; per-phone limits live in otp.js.
   const rl = { discover: makeRateLimit(limits.discover ?? 120, 60_000), reviewWrite: makeRateLimit(limits.reviewWrite ?? 20, 3_600_000), report: makeRateLimit(limits.report ?? 10, 3_600_000),
+    preferences: makeRateLimit(limits.preferences ?? 60, 3_600_000), // own budget: reviews from a shared mobile address must not block an opt-out
     otpSend: makeRateLimit(limits.otpSend ?? 30, 3_600_000), otpVerify: makeRateLimit(limits.otpVerify ?? 60, 600_000),
     assistant: makeRateLimit(limits.assistant ?? 40, 60_000), upload: makeRateLimit(limits.upload ?? 40, 3_600_000),
     agentApi: makeRateLimit(limits.agentApi ?? 120, 60_000), mcp: makeRateLimit(limits.mcp ?? 60, 60_000),
@@ -478,7 +479,7 @@ export function createApp({ db, adapters = defaultAdapters(), gateway = null, ba
           const token = req.method === 'GET' ? url.searchParams.get('token') : body.token;
           if (typeof token !== 'string' || token !== b.token) throw new AppError(403, 'bad_token', 'Invalid booking token');
           if (req.method === 'POST') {
-            rl.reviewWrite.hit(ip, now());
+            rl.preferences.hit(ip, now());
             for (const p of PURPOSES) if (typeof body[p] === 'boolean')
               setConsent(db, { businessId: b.business_id, customerId: b.customer_id, purpose: p, status: body[p] ? 'granted' : 'withdrawn', source: 'customer:manage_page', now: now() });
           }

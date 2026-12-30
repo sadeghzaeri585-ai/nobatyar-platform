@@ -64,6 +64,30 @@ test('after a restart the phone must be verified again (proof and phone live onl
   assert.ok(cardOf(r3.reply, 'verify'), 'a new process asks again');
 });
 
+test('a button on an old card never picks from a newer list, even after the state was emptied in between', async () => {
+  const s = setup();
+  // A second salon with the same services, so a search offers a choice of salons.
+  const copy = (table, row, over) => {
+    const { id, ...r } = { ...row, ...over }, k = Object.keys(r);
+    return s.db.prepare(`INSERT INTO ${table}(${k}) VALUES(${k.map(() => '?')})`).run(...Object.values(r)).lastInsertRowid;
+  };
+  const first = s.db.prepare('SELECT * FROM businesses').get();
+  const second = Number(copy('businesses', first, { slug: 'second', name: 'سالن دوم' }));
+  for (const sv of s.db.prepare('SELECT * FROM services WHERE business_id=?').all(first.id)) copy('services', sv, { business_id: second });
+
+  const a = s.boot();
+  const r1 = await a.handle({ text: 'کوتاهی مو می‌خوام' }), oldList = cardOf(r1.reply, 'options').list;
+  await a.handle({ conversationId: r1.conversationId, text: 'نه' });
+  assert.equal(s.rows().length, 0, 'the declined search left nothing stored');
+  const r3 = await a.handle({ conversationId: r1.conversationId, text: 'رنگ مو می‌خوام' }), newList = cardOf(r3.reply, 'options').list;
+  assert.notEqual(newList, oldList);
+  const r4 = await a.handle({ conversationId: r1.conversationId, action: { type: 'pick', list: oldList, i: 0 } });
+  assert.match(r4.reply[0].text, /قدیمی/);
+  assert.ok(!cardOf(r4.reply, 'slots'));
+  const r5 = await a.handle({ conversationId: r1.conversationId, action: { type: 'pick', list: newList, i: 0 } });
+  assert.doesNotMatch(r5.reply[0].text, /قدیمی/, 'the current card still works');
+});
+
 test('expired conversations are deleted and an old id starts a new conversation', async () => {
   const s = setup();
   const a = s.boot();
